@@ -53,7 +53,7 @@ pres.defineSlideMaster({
   background: { color: C.background1 },
   objects: [
     { placeholder: { options: { name: "title", type: "title", align: "left", x: 0.5, y: 0.3, w: 12.33, h: 0.8, fontSize: 28, bold: true, color: C.text2, fontFace: F, margin: 0, valign: "middle" }, text: "" } },
-    { text: { text: "MES Core · 처리흐름도 v0.1", options: { x: 0.5, y: 7.05, w: 6, h: 0.3, fontSize: 10, color: C.accent5, fontFace: F, margin: 0 } } },
+    { text: { text: "MES Core · 처리흐름도 v0.2", options: { x: 0.5, y: 7.05, w: 6, h: 0.3, fontSize: 10, color: C.accent5, fontFace: F, margin: 0 } } },
   ],
   slideNumber: { x: 12.23, y: 7.05, w: 0.6, h: 0.3, fontSize: 10, color: C.accent5, fontFace: F, align: "right" },
 });
@@ -191,7 +191,7 @@ function table(s, rows, x, y, colW, o = {}) {
 pres.title = "MES 코어 처리흐름도";
 STY.evt = () => ({ fill: { color: C.background1 }, line: { color: C.accent2, width: 1.75, dashType: "dash" }, color: C.text1 });
 const TYPE = { io: "key", proc: "task", db: "sys", dec: "warn", evt: "evt", err: "ng", ok: "ok", note: "soft" };
-const FOOT = "MES Core · 처리흐름도 v0.1";
+const FOOT = "MES Core · 처리흐름도 v0.2";
 
 class Flow {
   constructor(s, o) {
@@ -265,8 +265,8 @@ pres.addSection({ title: "표지·개요" });
 {
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "표지·개요" });
   s.addText("MES 코어 처리흐름도", { placeholder: "title" });
-  s.addText("SPEC-LOT-001 자재 LOT · 공정 LOT, SPEC-UOM-001 단위(UOM)\n명세서의 기능을 어떤 순서와 구조로 처리·구현할지 정리한 구현 설계 문서", { placeholder: "sub" });
-  s.addText("v0.1 초안 · 2026-12-02 · 개발 검토용", { placeholder: "meta" });
+  s.addText("LOT 번호 운영체계 · 단위 사용체계, 그리고 SPEC-LOT-001 · SPEC-UOM-001\n기능을 어떤 순서와 구조로 처리·구현할지 정리한 문서", { placeholder: "sub" });
+  s.addText("v0.2 · 2026-12-02 · 검토용", { placeholder: "meta" });
   s.addNotes("이 문서는 업무흐름도(무엇을 하는가)와 운영명세서(규칙과 데이터)를 바탕으로, 각 기능을 프로그램에서 어떤 순서로 처리하고 어디에 무엇을 저장하는지를 흐름도로 정리한 구현 설계 문서입니다.\n운영명세서는 이후 구체화하면서 보완하고, 이 처리흐름도는 개발 착수 전 처리 방식에 대한 합의를 목적으로 합니다.");
 }
 
@@ -277,7 +277,7 @@ pres.addSection({ title: "표지·개요" });
   txt(s, [
     { text: "명세서의 각 기능이 요청부터 응답까지 어떤 순서로 처리되는지 보여줍니다.", options: { breakLine: true } },
     { text: "분기 조건, DB에 쓰는 시점, 이벤트 발행 시점, 오류가 나는 지점을 한 장에서 확인할 수 있게 그렸습니다.", options: { breakLine: true } },
-    { text: "개발자는 흐름도의 순서대로 서비스 메서드를 구현하면 됩니다." },
+    { text: "앞부분(01·02)은 운영 방식을, 뒷부분(03~05)은 구현 방식을 설명하고, 개발 상세는 부록에 있습니다." },
   ], 0.5, 1.9, 5.6, 2.4, { size: 14, psa: 10 });
   txt(s, "흐름도 기호", 6.6, 1.45, 6, 0.35, { size: 16, bold: true, color: C.text2 });
   const L = [
@@ -297,146 +297,319 @@ pres.addSection({ title: "표지·개요" });
   });
   marker(s, 1, 6.6, 4.62);
   txt(s, "번호 마커는 오른쪽 '구현 주석' 패널의 번호와 연결됩니다", 7.0, 4.6, 5.8, 0.32, { size: 12, valign: "middle" });
-  const parts = [["01", "공통 처리 구조", "모듈, 요청 파이프라인, 동시성, 이벤트"], ["02", "LOT 처리흐름", "입고, 상태, 분할·병합, 공정 실행, 취소, 추적"], ["03", "단위 처리흐름", "환산, 이중 단위, 소요량, 기준정보 검증"], ["04", "구현 계획", "개발 순서, 테스트, 확인 사항"]];
+  const parts = [["01", "LOT 번호 운영체계", "번호 생성·유지, 역추적·순추적"], ["02", "단위 사용체계", "입고·작업지시·공정·생산·포장"], ["03", "LOT 기능별 처리흐름", "입고, 상태, 공정 실행, 취소, 추적"], ["04", "단위 기능별 처리흐름", "환산, 이중 단위, 소요량"], ["05", "구현 계획", "개발 순서, 테스트, 확인 사항"]];
   parts.forEach(([n, t, d], i) => {
-    const x = 0.5 + i * 3.1;
-    s.addShape(SH.ROUNDED_RECTANGLE, { x, y: 5.3, w: 2.95, h: 1.35, fill: { color: C.background2 }, line: { color: C.background2 }, rectRadius: 0.08, objectName: `part ${n}` });
-    txt(s, n, x + 0.2, 5.4, 0.7, 0.45, { size: 20, bold: true, color: C.accent2 });
-    txt(s, t, x + 0.85, 5.45, 2.0, 0.4, { size: 14, bold: true, color: C.text2, valign: "middle" });
-    txt(s, d, x + 0.2, 5.9, 2.6, 0.7, { size: 11 });
+    const x = 0.5 + i * 2.48;
+    s.addShape(SH.ROUNDED_RECTANGLE, { x, y: 5.3, w: 2.36, h: 1.35, fill: { color: C.background2 }, line: { color: C.background2 }, rectRadius: 0.08, objectName: `part ${n}` });
+    txt(s, n, x + 0.15, 5.4, 0.6, 0.45, { size: 18, bold: true, color: C.accent2 });
+    txt(s, t, x + 0.7, 5.4, 1.6, 0.5, { size: 12, bold: true, color: C.text2, valign: "middle" });
+    txt(s, d, x + 0.15, 5.95, 2.1, 0.65, { size: 10.5 });
   });
   s.addNotes("흐름도는 여섯 가지 기호로 그렸습니다. 특히 청록색 'DB 쓰기' 상자가 실제로 데이터가 바뀌는 지점이고, 하나의 요청 안에서 이 상자들은 모두 같은 DB 트랜잭션입니다. 주황 점선 상자는 outbox 기록 또는 외부 연동이며, 실제 외부 전송은 커밋 이후에 일어납니다.\n문서는 공통 처리 구조 → LOT → 단위 → 구현 계획 순서입니다.");
 }
 
-// ======================================================================
-section("01", "공통 처리 구조", "모든 기능이 공유하는 모듈 구성, 요청 처리 파이프라인,\n동시성 제어, 이벤트 발행 방식");
 
-// 4. Modules
+// ======================================================================
+section("01", "LOT 번호 운영체계", "LOT 번호가 언제 생기고, 어떻게 이어지며,\n그 연결로 어떻게 역추적 · 순추적을 하는지");
+const S1 = "01 LOT 번호 운영체계";
+
+// N1. LOT number basics
 {
-  const s = content("모듈 구성과 호출 방향", "01 공통 처리 구조");
-  box(s, [{ text: "API 계층  ", options: { bold: true } }, { text: "관리자 웹 · 현장 단말 · ERP 연동 어댑터 (모두 같은 API 사용)" }], DX, TOP, DW, 0.5, "key", { size: 12, align: "left", margin: 10 });
-  const mods = [
-    ["quality", "검사 의뢰·결과·판정\nQcService"],
-    ["production", "작업지시 · 공정 LOT 실행\nWipService"],
-    ["lot", "LOT · 계보 · 추적 · 라벨\nLotService · TraceService"],
-    ["inventory", "재고 트랜잭션 · 잔량\nInventoryService.post"],
-    ["platform", "테넌트 · 멱등성 · 채번 · outbox · UOM · 다국어"],
+  const s = content("LOT 번호, 이것만 알면 됩니다", S1);
+  box(s, [{ text: "LOT 번호란?  ", options: { bold: true, color: C.accent2 } }, { text: "같은 조건에서 들어오거나 만들어진 물건 묶음에 붙이는 '주민번호'입니다. 물건이 움직일 때마다 이 번호를 스캔해서 기록합니다." }],
+    0.5, TOP, 12.33, 0.7, "key", { size: 14, align: "left", margin: 12 });
+  txt(s, "★ 새 번호가 생기는 4가지 순간", 0.5, TOP + 0.95, 6.0, 0.35, { size: 15, bold: true, color: C.text2 });
+  const NEW = [
+    ["외부에서 들어올 때", "원자재 입고", "R261201-0001"],
+    ["생산을 시작할 때", "작업지시로 작업 시작", "S261202-0001"],
+    ["쪼갤 때", "불량 분리 · 일부 이동", "S261202-0001-01"],
+    ["합치거나 성질이 바뀔 때", "병합 · 배합 · 열처리 배치", "S261204-0002"],
   ];
-  const mw = 1.55, gap = (DW - 5 * mw) / 4, my = TOP + 0.95, mh = 1.7;
-  const MX = (i) => DX + i * (mw + gap);
-  mods.forEach(([t, d], i) => {
-    node(s, t, d, MX(i), my, mw, mh, i === 3 ? "sys" : i === 4 ? "soft" : "task", { tsize: 13, dsize: 10 });
-    line(s, MX(i) + mw / 2, TOP + 0.5, MX(i) + mw / 2, my, { width: 1 });
+  NEW.forEach(([t, d, ex], i) => {
+    const x = 0.5 + (i % 2) * 3.05, y = TOP + 1.4 + Math.floor(i / 2) * 1.65;
+    s.addShape(SH.ROUNDED_RECTANGLE, { x, y, w: 2.9, h: 1.5, fill: { color: C.accent2, transparency: 75 }, line: { color: C.accent2, width: 1.25 }, rectRadius: 0.08, objectName: `new ${t}` });
+    marker(s, i + 1, x + 0.15, y + 0.15, 0.3);
+    txt(s, t, x + 0.55, y + 0.13, 2.25, 0.35, { size: 14, bold: true, color: C.text2, valign: "middle" });
+    txt(s, d, x + 0.2, y + 0.6, 2.6, 0.3, { size: 12 });
+    txt(s, "예) " + ex, x + 0.2, y + 0.98, 2.6, 0.35, { size: 12, bold: true, color: C.accent1 });
   });
-  for (let i = 1; i < 4; i++) line(s, MX(i) + mw, my + mh / 2, MX(i + 1), my + mh / 2, { color: C.text2 });
-  path_(s, [[MX(0) + mw / 2, my + mh], [MX(0) + mw / 2, my + mh + 0.3], [MX(2) + mw / 2, my + mh + 0.3], [MX(2) + mw / 2, my + mh]], { color: C.text2 });
-  label(s, "applyQcResult", MX(0) + mw / 2, my + mh + 0.32, MX(2) - MX(0), { align: "center" });
-  [[1, 1], [2, 3], [3, 0]].forEach(([k, i]) => marker(s, k, MX(i) - 0.12, my - 0.14, 0.26));
-  box(s, [{ text: "Outbox → 이벤트 발행기 → 구독자  ", options: { bold: true } }, { text: "ERP 어댑터 · 라벨 출력 · 검사 의뢰 · 확장 모듈(설비, SPC)" }], DX, TOP + 3.35, DW, 0.55, "evt", { size: 12, align: "left", margin: 10 });
-  marker(s, 4, DX - 0.1, TOP + 3.22);
-  box(s, [{ text: "extension-spi  ", options: { bold: true } }, { text: "LotNumberGenerator · ConsumptionValidator · LotMergeRule · LabelRenderer · DerivedConversionProvider" }], DX, TOP + 4.1, DW, 0.55, "soft", { size: 11.5, align: "left", margin: 10 });
-  marker(s, 5, DX - 0.1, TOP + 3.97);
-  txt(s, "화살표 = 호출 방향 (역방향 호출 금지)", DX, TOP + 4.85, DW, 0.3, { size: 11, color: C.accent5 });
-  panel(s, [
-    ["한 방향 호출", "production → lot → inventory → platform 순서로만 호출합니다. 반대 방향은 이벤트로 연결합니다."],
-    ["재고 변경 진입점은 하나", "모든 재고 변경은 InventoryService.post만 거칩니다. 다른 모듈은 잔량 테이블을 직접 바꾸지 않습니다."],
-    ["품질은 LOT 서비스 호출", "판정 결과는 lot.applyQcResult로 반영해 상태 규칙을 한 곳에서 관리합니다."],
-    ["모듈 간 느슨한 연결", "ERP 전송, 라벨, 확장 모듈은 이벤트 구독자로 붙여 코어 처리에 영향을 주지 않습니다."],
-    ["고객사 확장", "검증·채번·라벨·환산처럼 고객사마다 다른 로직은 SPI 구현체를 교체해 처리합니다."],
-  ], { title: "구현 주석" });
-  s.addNotes("모듈러 모놀리스 구조입니다. 하나의 애플리케이션으로 배포하지만 모듈 경계와 호출 방향은 엄격히 지킵니다. 나중에 특정 모듈을 별도 서비스로 분리할 때 이 경계가 그대로 서비스 경계가 됩니다.\n호출 방향 규칙은 아키텍처 테스트(예: 패키지 의존성 검사)로 빌드 시 자동 검증하는 것을 권장합니다.\nplatform 모듈에는 업무 로직이 없고, 모든 모듈이 공통으로 쓰는 기능만 둡니다.");
+  txt(s, "번호가 그대로인 순간", 6.83, TOP + 0.95, 6.0, 0.35, { size: 15, bold: true, color: C.text2 });
+  const KEEP = [
+    ["검사 합격 · 불합격", "상태만 바뀝니다 (검사대기 → 가용 / 보류)"],
+    ["창고 이동 · 현장 불출", "위치만 바뀝니다"],
+    ["공정 이동 (프레스 → 용접 → 도장)", "같은 번호로 공정 기록만 쌓입니다"],
+    ["생산 완료 후 창고 입고", "생산 때 받은 번호 그대로 재고가 됩니다"],
+  ];
+  KEEP.forEach(([t, d], i) => {
+    const y = TOP + 1.4 + i * 0.82;
+    s.addShape(SH.ROUNDED_RECTANGLE, { x: 6.83, y, w: 6.0, h: 0.7, fill: { color: C.background2 }, line: { color: C.background2 }, rectRadius: 0.06, objectName: `keep ${t}` });
+    txt(s, t, 7.0, y, 2.9, 0.7, { size: 12.5, bold: true, color: C.text2, valign: "middle" });
+    txt(s, d, 9.9, y, 2.85, 0.7, { size: 11.5, valign: "middle" });
+  });
+  box(s, [{ text: "추적이 되는 이유  ", options: { bold: true, color: C.accent2 } }, { text: "새 번호가 생길 때마다 시스템이 '어느 번호에서 왔는지(부모 → 자식)'를 자동으로 기록합니다. 작업자는 바코드만 스캔하면 됩니다." }],
+    0.5, TOP + 4.85, 12.33, 0.65, "key", { size: 13, align: "left", margin: 12 });
+  s.addNotes("LOT 번호 운영의 핵심은 '꼭 필요할 때만 새 번호를 만든다'입니다.\n새 번호가 생기는 경우는 네 가지뿐입니다: 외부에서 들어올 때, 생산을 시작할 때, 쪼갤 때, 합치거나 성질이 바뀔 때. 나머지(검사, 이동, 공정 이동, 창고 입고)는 번호를 그대로 두고 상태나 위치만 바꿉니다.\n이렇게 하면 현장은 물건 하나에 라벨 하나만 관리하면 되고, 시스템은 번호가 바뀌는 순간마다 부모-자식 관계를 기록해 추적을 가능하게 합니다.");
 }
 
-// 5. Pipeline
+// N2. Number format
 {
-  const s = content("공통 요청 처리 파이프라인 (모든 쓰기 기능)", "01 공통 처리 구조");
-  const f = new Flow(s, { cols: 5, rows: 4, nw: 1.42, nh: 0.78, dw: 1.5, dh: 0.9 });
-  f.add("dup", 2, 0, "io", "저장된 응답 반환", "같은 결과 재전송", { h: 0.62 })
-    .add("a1", 0, 1, "io", "요청 수신", "client_request_id", { m: 1 })
-    .add("a2", 1, 1, "proc", "인증 · 테넌트", "app.tenant_id 설정")
-    .add("a3", 2, 1, "dec", "처리 이력 있음?", "", { m: 2 })
-    .add("a4", 3, 1, "proc", "단위 환산", "Quantity → 기준 단위", { m: 3 })
-    .add("a5", 4, 1, "proc", "입력 검증", "형식 · 권한")
-    .add("a6", 4, 2, "db", "트랜잭션 · 잠금", "고정 순서", { m: 4 })
-    .add("a7", 3, 2, "proc", "업무 검증", "상태 · 수량 · SPI")
-    .add("a8", 2, 2, "db", "업무 처리", "도메인 + 재고 post")
-    .add("a9", 1, 2, "evt", "outbox · 요청 로그", "같은 트랜잭션", { m: 5 })
-    .add("a10", 0, 2, "io", "커밋 · 응답", "")
-    .add("er", 2, 3, "err", "롤백 → 오류 응답", "{ code, messageKey, message, details }", { w: 4.2, h: 0.62, m: 6 });
-  f.edge("a1", "a2").edge("a2", "a3").edge("a3", "a4", { label: "없음", kind: "yes" }).edge("a3", "dup", { label: "있음", kind: "no" })
-    .edge("a4", "a5").edge("a5", "a6").edge("a6", "a7").edge("a7", "a8").edge("a8", "a9").edge("a9", "a10")
-    .edge("a7", "er", { kind: "no", dash: "dash", label: "실패", via: "v", pts: (A, B) => [[A.cx, A.y + A.h], [A.cx, B.y]] });
-  path_(s, [[f.n.a6.x + f.n.a6.w, f.n.a6.cy], [f.n.a6.x + f.n.a6.w + 0.08, f.n.a6.cy], [f.n.a6.x + f.n.a6.w + 0.08, f.n.er.cy], [f.n.er.x + f.n.er.w, f.n.er.cy]], { color: C.accent4, dash: "dash", width: 1.25 });
-  panel(s, [
-    ["멱등성 키", "단말은 요청마다 UUID를 만들고, 응답이 없으면 같은 ID로 재전송합니다."],
-    ["재요청 처리", "이미 처리된 ID면 업무 로직을 다시 실행하지 않고 저장된 응답을 그대로 돌려줍니다."],
-    ["환산은 입구에서", "트랜잭션 전에 기준 단위로 바꿉니다. 이후 로직은 기준 단위만 다룹니다."],
-    ["잠금 순서 고정", "작업지시 → 공정 LOT → 자재 LOT(id 순) → 잔량(id 순). 교착 상태를 막습니다."],
-    ["outbox와 요청 로그", "업무 데이터와 같은 트랜잭션에 기록해 이벤트 누락을 막습니다."],
-    ["오류는 전부 롤백", "중간 실패도 전체 취소합니다. 오류 메시지는 메시지 키로 다국어 처리합니다."],
-  ], { title: "구현 주석" });
-  s.addNotes("모든 쓰기 API(입고, 이동, 분할, 작업 시작, 투입, 실적, 취소 등)는 이 10단계 파이프라인을 공통으로 거칩니다. 기능별 처리흐름도에서는 이 공통 부분을 생략하고 '업무 검증'과 '업무 처리'에 해당하는 부분만 그립니다.\n구현 방법: ①~⑤와 ⑨~⑩은 공통 미들웨어나 애플리케이션 서비스의 템플릿 메서드로 한 번만 구현하고, 기능별 서비스는 ⑦ 검증과 ⑧ 처리만 구현합니다.\n테넌트 컨텍스트: 요청마다 DB 세션에 app.tenant_id를 설정해 RLS 정책이 자동 적용되게 합니다. 커넥션 풀을 쓰면 반환 시 반드시 초기화합니다.");
+  const s = content("LOT 번호 구조: 번호만 봐도 무엇인지 알 수 있게", S1);
+  const segs = [["P", "구분 문자", "R 자재 · S 반제품 · P 완제품", "accent2"], ["261203", "날짜", "입고일 또는 작업 시작일 (YYMMDD)", "text2"], ["0001", "순번", "사이트별로 매일 0001부터", "accent1"], ["01", "분할 순번", "쪼갰을 때만 붙음", "accent5"]];
+  let x = 0.6;
+  const ws = [1.4, 2.3, 1.7, 1.1];
+  segs.forEach(([v, t, d, col], i) => {
+    s.addText(v, { shape: SH.ROUNDED_RECTANGLE, x, y: TOP + 0.1, w: ws[i], h: 0.9, rectRadius: 0.06, fill: { color: C[col] }, line: { color: C[col] }, fontFace: F, fontSize: 30, bold: true, color: col === "accent2" ? C.text1 : C.background1, align: "center", valign: "middle", margin: 0, objectName: `seg ${t}` });
+    txt(s, t, x, TOP + 1.08, ws[i] + 0.25, 0.3, { size: 13, bold: true, color: C.text2 });
+    txt(s, d, x, TOP + 1.38, ws[i] + 0.25, 0.6, { size: 10.5, color: C.accent5 });
+    x += ws[i];
+    if (i < 3) { txt(s, "-", x, TOP + 0.1, 0.35, 0.9, { size: 30, bold: true, color: C.text2, align: "center", valign: "middle" }); x += 0.35; }
+  });
+  txt(s, "= 완제품, 2026년 12월 3일 생산 시작, 그날 첫 번째 LOT을 쪼갠 첫 번째 묶음", 8.45, TOP + 0.2, 4.38, 0.8, { size: 13, color: C.text2, bold: true });
+  table(s, [
+    ["구분", "번호 예시", "언제 생기나", "날짜 기준", "라벨은 어디에"],
+    ["자재 LOT", "R261201-0001", "입고 등록할 때", "입고일", "입고한 자재 포장(코일·롤·박스)"],
+    ["반제품 LOT", "S261202-0001", "생산 작업을 시작할 때", "작업 시작일", "공정을 따라 다니는 작업표(런카드)"],
+    ["완제품 LOT", "P261203-0001", "생산 작업을 시작할 때", "작업 시작일", "런카드 → 포장 후 제품 라벨"],
+    ["분할 LOT", "S261202-0001-01", "불량 분리 · 일부 이동", "(부모 번호 사용)", "떼어낸 물건"],
+    ["병합 · 배치 LOT", "S261204-0002", "합치거나 배치 공정에서", "처리일", "합친 물건"],
+    ["(참고) 출하번호", "SH261205-001", "출하 확정할 때", "출하일", "출하 서류 · 팔레트"],
+  ], 0.5, TOP + 2.1, [1.8, 2.3, 2.6, 1.9, 3.73], { size: 12, hsize: 12.5, rowH: 0.44, boldFirst: true, name: "lot number table" });
+  s.addNotes("기본 번호 형식을 제안합니다: 구분 문자 1자리 + 날짜 6자리 + 순번 4자리, 분할하면 뒤에 2자리를 붙입니다.\n공급사가 붙인 LOT 번호는 우리 번호에 넣지 않고 별도 항목으로 기록합니다. 공급사마다 형식이 제각각이기 때문입니다. 대신 역추적 결과에는 공급사 LOT이 함께 표시됩니다.\n번호 형식은 고객사마다 설정으로 바꿀 수 있습니다. 예를 들어 사출처럼 설비·교대별로 LOT을 나누는 공장은 P261203-M02A-001처럼 설비 코드와 교대를 넣을 수 있습니다. 다만 운영을 시작한 뒤에는 형식을 바꾸지 않는 것이 좋습니다.\n출하번호는 LOT 번호가 아니지만, 어느 LOT이 어느 고객에게 갔는지 연결하는 순추적의 마지막 고리입니다.");
 }
 
-// 6. Concurrency sequence
+// N3. LOT numbers on the business flow
 {
-  const s = content("동시성 제어와 재전송 처리 (시퀀스)", "01 공통 처리 구조");
-  seq(s, ["단말 A", "단말 B", "API 서비스", "DB"], [
-    [0, 2, "투입 요청 req-1 (LOT R-01, 10 KG)", { m: 1 }],
-    [2, 3, "잠금: 작업지시 → 공정 LOT → R-01 → 잔량"],
-    [1, 2, "투입 요청 req-2 (같은 R-01, 10 KG)"],
-    [2, 3, "같은 순서로 잠금 시도 → 대기", { dash: "dash", m: 2 }],
-    [2, 3, "A 처리 · 요청 로그 저장 · 커밋"],
-    [2, 0, "응답 유실 (네트워크 끊김)", { color: C.accent4, dash: "dash" }],
-    [3, 2, "B 잠금 획득 → R-01 잔량 0", { m: 3 }],
-    [2, 1, "LOT-E006 수량 초과 → 다른 LOT 스캔 안내", { color: C.accent4 }],
-    [0, 2, "응답 없음 → 같은 req-1 재전송", { m: 4 }],
-    [2, 3, "client_request_log 조회 → 이미 처리됨"],
-    [2, 0, "저장된 응답 반환 (중복 투입 없음)", { color: C.accent6 }],
-  ], { sysIdx: 2 });
-  panel(s, [
-    ["행 잠금", "재고를 차감하기 전에 대상 행을 SELECT … FOR UPDATE로 잠그고 잔량을 다시 확인합니다."],
-    ["대기 후 재검증", "B는 A가 끝날 때까지 기다린 뒤 최신 잔량으로 검증하므로 음수 재고가 생기지 않습니다."],
-    ["명확한 오류", "잔량 부족은 LOT-E006으로 응답하고, 단말은 다른 LOT 스캔을 안내합니다."],
-    ["재전송 안전", "응답을 못 받은 A가 재전송해도 요청 로그로 걸러져 두 번 투입되지 않습니다."],
-    ["잠금 대기 제한", "lock_timeout(예: 5초)을 넘기면 LOT-E014로 응답해 단말이 다시 시도하게 합니다."],
-  ], { title: "구현 주석" });
-  s.addNotes("현장에서 가장 자주 생기는 동시성 상황은 같은 자재 LOT을 두 작업자가 동시에 투입하는 경우와, 무선망 문제로 같은 요청이 두 번 들어오는 경우입니다. 두 경우를 이 시퀀스처럼 처리합니다.\n잠금 범위는 필요한 행만으로 제한하고, 트랜잭션 안에서 외부 호출(ERP, 프린터)을 하지 않습니다. 외부 호출은 모두 outbox를 통해 커밋 이후에 합니다.\n테스트: TS-LOT-10(동시 투입), TS-LOT-03(재전송)을 자동화된 동시성 테스트로 구현합니다.");
+  const s = content("업무흐름 위의 LOT 번호 한눈에 보기", S1);
+  const LX = 0.5, lw = 1.0, x0 = LX + lw + 0.08, cwid = (12.83 - x0) / 7, nw = cwid - 0.14;
+  const CX = (c) => x0 + c * cwid + 0.07;
+  const heads = ["① 입고", "② 수입검사", "③ 반제품 생산", "④ 반제품 입고", "⑤ 완제품 생산", "⑥ 출하검사", "⑦ 출하"];
+  heads.forEach((h, i) => box(s, h, CX(i), TOP, nw, 0.42, "key", { size: 12, bold: true }));
+  const lanes_ = [["자재", TOP + 0.55, 1.65], ["반제품", TOP + 2.28, 1.35], ["완제품\n· 출하", TOP + 3.71, 1.0]];
+  lanes_.forEach(([t, y, h], i) => {
+    s.addShape(SH.RECTANGLE, { x: LX, y, w: 12.33, h, fill: { color: i % 2 ? C.background1 : C.background2 }, line: { color: C.accent5, width: 0.5 }, objectName: `lane ${t}` });
+    box(s, t, LX, y, lw, h, "key", { shape: SH.RECTANGLE, size: 12, bold: true });
+  });
+  // RM lots
+  const rm = [["R261201-0001 ★", "코일"], ["R261201-0002 ★", "볼트"], ["R261201-0003 ★", "도료"]];
+  rm.forEach(([a, b], i) => node(s, a, b, CX(0), TOP + 0.65 + i * 0.52, nw, 0.45, "warn", { tsize: 10.5, dsize: 9 }));
+  node(s, "번호 그대로", "3개 LOT 모두 합격\n상태만 '가용'으로", CX(1), TOP + 0.65, nw, 1.49, "soft", { tsize: 11.5, dsize: 10 });
+  line(s, CX(0) + nw, TOP + 1.39, CX(1), TOP + 1.39, { dash: "dash", color: C.accent5 });
+  // SF
+  node(s, "S261202-0001 ★", "WO-261202-001\n프레스→도장 번호 유지", CX(2), TOP + 2.36, nw, 0.75, "warn", { tsize: 11, dsize: 9 });
+  node(s, "-0001-01 ★ 불량 20 EA 보류", "", CX(2), TOP + 3.2, nw, 0.36, "ng", { tsize: 9.5 });
+  line(s, CX(2) + nw / 2, TOP + 3.11, CX(2) + nw / 2, TOP + 3.2, { color: C.accent4 });
+  node(s, "S261202-0001", "반제품 창고 980 EA\n(번호 그대로)", CX(3), TOP + 2.36, nw, 0.75, "soft", { tsize: 11, dsize: 9 });
+  line(s, CX(2) + nw, TOP + 2.73, CX(3), TOP + 2.73, { dash: "dash", color: C.accent5 });
+  // FG
+  node(s, "P261203-0001 ★", "WO-261203-002 · 조립 → 포장\n24 EA/BOX", CX(4), TOP + 3.79, nw, 0.84, "warn", { tsize: 11, dsize: 9 });
+  node(s, "P261203-0001", "합격 → 제품 창고\n(번호 그대로)", CX(5), TOP + 3.79, nw, 0.84, "soft", { tsize: 11, dsize: 9 });
+  node(s, "SH261205-001", "고객 A · 20 BOX\nP261203-0001 연결", CX(6), TOP + 3.79, nw, 0.84, "evt", { tsize: 11, dsize: 9 });
+  line(s, CX(4) + nw, TOP + 4.21, CX(5), TOP + 4.21, { dash: "dash", color: C.accent5 });
+  line(s, CX(5) + nw, TOP + 4.21, CX(6), TOP + 4.21, { color: C.text2 });
+  // consumption arrows
+  path_(s, [[CX(1) + nw, TOP + 1.0], [CX(2) + nw / 2, TOP + 1.0], [CX(2) + nw / 2, TOP + 2.36]], { color: C.text2, width: 2 });
+  label(s, "코일·도료 투입", CX(2) + nw / 2 + 0.05, TOP + 1.95, 1.4, { color: C.text2, align: "left", bold: true });
+  path_(s, [[CX(1) + nw, TOP + 1.8], [CX(4) + nw * 0.3, TOP + 1.8], [CX(4) + nw * 0.3, TOP + 3.79]], { color: C.text2, width: 2 });
+  label(s, "볼트 투입", CX(4) + nw * 0.3 + 0.05, TOP + 2.0, 1.0, { color: C.text2, align: "left", bold: true });
+  path_(s, [[CX(3) + nw, TOP + 2.95], [CX(4) + nw * 0.7, TOP + 2.95], [CX(4) + nw * 0.7, TOP + 3.79]], { color: C.text2, width: 2 });
+  label(s, "반제품 투입", CX(4) + nw * 0.7 + 0.05, TOP + 3.2, 1.1, { color: C.text2, align: "left", bold: true });
+  // legend
+  const ly = TOP + 4.95;
+  box(s, "★", 0.5, ly, 0.45, 0.4, "warn", { size: 13, bold: true });
+  txt(s, "새 LOT 번호 생성 (라벨 출력)", 1.0, ly, 2.6, 0.4, { size: 11.5, valign: "middle" });
+  line(s, 3.7, ly + 0.2, 4.4, ly + 0.2, { dash: "dash", color: C.accent5 });
+  txt(s, "같은 번호 유지 (상태·위치만 변경)", 4.5, ly, 3.0, 0.4, { size: 11.5, valign: "middle" });
+  line(s, 7.6, ly + 0.2, 8.3, ly + 0.2, { color: C.text2, width: 2 });
+  txt(s, "투입: 부모 → 자식 연결 자동 기록 (추적의 근거)", 8.4, ly, 4.4, 0.4, { size: 11.5, valign: "middle", bold: true });
+  s.addNotes("예시 이야기: 브래킷(완제품)을 만드는 공장입니다.\n① 12월 1일 코일·볼트·도료가 입고되어 R261201-0001~0003 세 번호가 생기고 라벨을 붙입니다. 코일의 공급사 LOT(A-7781)은 따로 기록합니다.\n② 수입검사에 합격해도 번호는 그대로이고 상태만 '가용'이 됩니다.\n③ 12월 2일 반제품(블랭크) 작업을 시작하면 S261202-0001이 생기고, 코일과 도료를 스캔해 투입하면 'R0001·R0003 → S0001' 연결이 자동 기록됩니다. 프레스에서 도장으로 공정이 바뀌어도 번호는 그대로입니다. 불량 20개는 S261202-0001-01로 떼어 보류합니다.\n④ 반제품은 같은 번호로 반제품 창고에 들어갑니다.\n⑤ 12월 3일 완제품 조립을 시작하면 P261203-0001이 생기고, 반제품과 볼트를 투입합니다.\n⑥ 출하검사에 합격해도 번호는 그대로입니다.\n⑦ 12월 5일 고객 A에게 출하하면 출하번호 SH261205-001에 P261203-0001이 연결됩니다.\n결과적으로 '고객 A의 제품 ↔ 완제품 LOT ↔ 반제품 LOT ↔ 원자재 LOT ↔ 공급사 LOT'이 모두 이어집니다.");
 }
 
-// 7. Outbox
+// N4. Trace at a glance
 {
-  const s = content("이벤트 발행 흐름 (Outbox)", "01 공통 처리 구조");
-  const f = new Flow(s, { cols: 4, rows: 3, nw: 1.75, nh: 0.85, dw: 1.75, dh: 0.95 });
-  f.add("t", 0, 0, "db", "업무 트랜잭션", "도메인 변경 + outbox INSERT", { m: 1 })
-    .add("c", 1, 0, "proc", "커밋", "이벤트 확정")
-    .add("p", 2, 0, "proc", "발행기 (폴링)", "미발행 조회 SKIP LOCKED", { m: 2 })
-    .add("b", 3, 0, "io", "이벤트 버스", "내부 버스 또는 브로커")
-    .add("d", 2, 1, "dec", "전송 성공?", "", { m: 3 })
-    .add("sub", 3, 1, "evt", "구독자", "ERP · 라벨 · 검사 의뢰 · 확장", { m: 4 })
-    .add("r", 1, 1, "proc", "재시도 대기", "attempts + 1, 지수 백오프")
-    .add("ok", 2, 2, "db", "published_at 기록", "")
-    .add("x", 1, 2, "err", "한도 초과", "실패 목록 · 운영 알림", { m: 5 });
-  f.edge("t", "c").edge("c", "p").edge("p", "b", { label: "전송" }).edge("p", "d").edge("b", "sub")
-    .edge("d", "ok", { label: "예", kind: "yes" }).edge("d", "r", { label: "아니오", kind: "no" })
-    .edge("r", "p", { dash: "dash", label: "다음 주기", pts: (A, B) => [[A.cx, A.y], [A.cx, B.y + B.h + 0.25], [B.cx - 0.5, B.y + B.h + 0.25], [B.cx - 0.5, B.y + B.h]] })
-    .edge("r", "x", { kind: "no", label: "한도 초과" });
-  panel(s, [
-    ["같은 트랜잭션에 기록", "업무 처리가 롤백되면 이벤트도 함께 사라지고, 커밋되면 반드시 발행됩니다."],
-    ["여러 발행기도 안전", "FOR UPDATE SKIP LOCKED로 조회해 발행기를 여러 개 띄워도 같은 이벤트를 나눠 처리합니다."],
-    ["최소 한 번 전달", "전송 후 기록 전에 장애가 나면 중복 전송될 수 있으므로 구독자는 eventId로 중복을 거릅니다."],
-    ["순서 보장 단위", "같은 LOT·작업지시(aggregate_id)의 이벤트는 발생 순서대로 전달합니다."],
-    ["실패 관리", "재시도 한도를 넘긴 이벤트는 실패 목록에 남기고 운영자에게 알립니다. 생산 처리는 계속됩니다."],
-  ], { title: "구현 주석" });
-  s.addNotes("Outbox 패턴을 쓰는 이유는 'DB에는 실적이 저장됐는데 ERP 전송 이벤트는 사라지는' 상황과 'ERP가 멈춰서 현장 실적 등록이 막히는' 상황을 동시에 막기 위해서입니다.\n초기에는 별도 메시지 브로커 없이 애플리케이션 내부 버스와 폴링 발행기로 시작하고, 이벤트 양이 늘거나 외부 시스템 구독이 많아지면 Kafka·RabbitMQ 같은 브로커로 바꿉니다. 발행기 인터페이스만 맞추면 업무 코드는 바뀌지 않습니다.\n발행이 끝난 outbox 행은 보관 기간(예: 30일) 후 별도 보관 테이블로 옮기거나 삭제합니다.");
+  const s = content("역추적 · 순추적 한눈에 보기", S1);
+  const x0 = 2.0, pitch = 1.8, nw = 1.62, nh = 0.62;
+  const X = (c) => x0 + c * pitch;
+  // backward
+  const y1 = TOP, h1 = 2.45;
+  s.addShape(SH.ROUNDED_RECTANGLE, { x: 0.5, y: y1, w: 12.33, h: h1, fill: { color: C.background2 }, line: { color: C.accent1, width: 1.25 }, rectRadius: 0.06, objectName: "backward band" });
+  box(s, [{ text: "◀ 역추적", options: { bold: true, fontSize: 15, breakLine: true } }, { text: "제품에서\n원인 찾기", options: { fontSize: 11 } }], 0.6, y1 + 0.1, 1.25, h1 - 0.2, "key", { margin: 4 });
+  txt(s, "질문: 고객 A가 브래킷 불량을 신고했다. 무엇으로 만들었나?", X(0), y1 + 0.08, 9.5, 0.32, { size: 12.5, bold: true, color: C.accent1 });
+  const by = y1 + 0.55;
+  node(s, "SH261205-001", "고객 A 출하", X(0), by + 0.5, nw, nh, "evt");
+  node(s, "P261203-0001", "완제품", X(1), by + 0.5, nw, nh, "task");
+  node(s, "S261202-0001", "반제품", X(2), by, nw, nh, "task");
+  node(s, "R261201-0002", "볼트", X(2), by + 1.0, nw, nh, "task");
+  node(s, "R261201-0001", "코일", X(3), by, nw, nh, "task");
+  node(s, "R261201-0003", "도료", X(3), by + 1.0, nw, nh, "task");
+  node(s, "공급사 LOT A-7781", "코일 공급사", X(4), by, nw, nh, "task");
+  const c1 = C.accent1;
+  line(s, X(0) + nw, by + 0.81, X(1), by + 0.81, { color: c1, width: 1.75 });
+  path_(s, [[X(1) + nw, by + 0.81], [X(1) + nw + 0.09, by + 0.81], [X(1) + nw + 0.09, by + 0.31], [X(2), by + 0.31]], { color: c1, width: 1.75 });
+  path_(s, [[X(1) + nw + 0.09, by + 0.81], [X(1) + nw + 0.09, by + 1.31], [X(2), by + 1.31]], { color: c1, width: 1.75 });
+  line(s, X(2) + nw, by + 0.31, X(3), by + 0.31, { color: c1, width: 1.75 });
+  path_(s, [[X(2) + nw + 0.09, by + 0.31], [X(2) + nw + 0.09, by + 1.31], [X(3), by + 1.31]], { color: c1, width: 1.75 });
+  line(s, X(3) + nw, by + 0.31, X(4), by + 0.31, { color: c1, width: 1.75 });
+  box(s, [{ text: "답 ", options: { bold: true, breakLine: true } }, { text: "원인 후보: 반제품 S261202-0001, 볼트·코일·도료 LOT, 코일 공급사 LOT A-7781 → 각 LOT의 검사 결과·작업 기록 확인" }], X(5) - 0.05, by - 0.05, 12.83 - X(5) - 0.05, 1.75, "key", { size: 10.5, align: "left", margin: 6 });
+  // forward
+  const y2 = TOP + 2.65, h2 = 2.45;
+  s.addShape(SH.ROUNDED_RECTANGLE, { x: 0.5, y: y2, w: 12.33, h: h2, fill: { color: C.background2 }, line: { color: C.accent4, width: 1.25 }, rectRadius: 0.06, objectName: "forward band" });
+  box(s, [{ text: "순추적 ▶", options: { bold: true, fontSize: 15, breakLine: true } }, { text: "원인에서\n영향 범위 찾기", options: { fontSize: 11 } }], 0.6, y2 + 0.1, 1.25, h2 - 0.2, "ng", { margin: 4 });
+  txt(s, "질문: 코일 R261201-0001에 결함이 발견됐다. 어디까지 퍼졌나?", X(0), y2 + 0.08, 9.5, 0.32, { size: 12.5, bold: true, color: C.accent4 });
+  const fy = y2 + 0.55;
+  node(s, "R261201-0001", "코일 (결함)", X(0), fy + 0.5, nw, nh, "ng");
+  node(s, "S261202-0001", "반제품 (+ 보류분 -01)", X(1), fy + 0.5, nw, nh, "task");
+  node(s, "P261203-0001", "완제품 500 EA", X(2), fy, nw, nh, "task");
+  node(s, "P261203-0002", "완제품 480 EA", X(2), fy + 1.0, nw, nh, "task");
+  node(s, "SH261205-001", "고객 A", X(3), fy, nw, nh, "evt");
+  node(s, "SH261206-004", "고객 B", X(3), fy + 1.0, nw, nh, "evt");
+  node(s, "창고 재고", "남은 LOT 일괄 보류", X(4), fy + 0.5, nw, nh, "task");
+  const c2 = C.accent4;
+  line(s, X(0) + nw, fy + 0.81, X(1), fy + 0.81, { color: c2, width: 1.75 });
+  path_(s, [[X(1) + nw, fy + 0.81], [X(1) + nw + 0.09, fy + 0.81], [X(1) + nw + 0.09, fy + 0.31], [X(2), fy + 0.31]], { color: c2, width: 1.75 });
+  path_(s, [[X(1) + nw + 0.09, fy + 0.81], [X(1) + nw + 0.09, fy + 1.31], [X(2), fy + 1.31]], { color: c2, width: 1.75 });
+  line(s, X(2) + nw, fy + 0.31, X(3), fy + 0.31, { color: c2, width: 1.75 });
+  line(s, X(2) + nw, fy + 1.31, X(3), fy + 1.31, { color: c2, width: 1.75 });
+  path_(s, [[X(3) + nw, fy + 0.31], [X(3) + nw + 0.09, fy + 0.31], [X(3) + nw + 0.09, fy + 0.81], [X(4), fy + 0.81]], { color: c2, width: 1.75, dash: "dash" });
+  path_(s, [[X(3) + nw, fy + 1.31], [X(3) + nw + 0.09, fy + 1.31], [X(3) + nw + 0.09, fy + 0.81]], { color: c2, width: 1.75, dash: "dash", arrow: false });
+  box(s, [{ text: "답 ", options: { bold: true, breakLine: true } }, { text: "회수 대상: 고객 A·B 출하분\n즉시 조치: 창고에 남은 관련 LOT 일괄 보류 (화면에서 한 번에)" }], X(5) - 0.05, fy - 0.05, 12.83 - X(5) - 0.05, 1.75, "ng", { size: 10.5, align: "left", margin: 6 });
+  box(s, "두 추적 모두 같은 '부모 → 자식' 연결 기록을 반대 방향으로 따라가는 것입니다. 별도 입력 없이 화면에서 LOT 번호 하나로 조회합니다.", 0.5, TOP + 5.2, 12.33, 0.42, "soft", { size: 12, align: "left", margin: 10 });
+  s.addNotes("역추적(제품 → 원인): 고객 클레임이 들어오면 출하번호나 제품 LOT으로 시작해, 그 제품을 만들 때 투입된 반제품, 원자재, 공급사 LOT까지 거슬러 올라갑니다. 각 LOT의 검사 결과, 작업 설비, 작업자, 작업 시각이 함께 표시되어 원인 조사의 출발점이 됩니다.\n순추적(원인 → 영향 범위): 특정 원자재에 결함이 발견되면, 그 원자재가 들어간 반제품, 완제품, 출하처를 따라 내려가 회수 범위를 정합니다. 아직 창고에 남은 관련 LOT은 화면에서 한 번에 보류해 출하를 막습니다.\n예시에서 반제품 S261202-0001(980 EA)은 두 개의 완제품 LOT(500 EA, 480 EA)으로 나뉘어 들어갔고, 각각 고객 A와 B에게 출하되었습니다. 그래서 코일 결함 하나가 두 고객에게 영향을 줍니다.");
+}
+
+// N5. Field rules
+{
+  const s = content("LOT 번호 현장 운영 규칙", S1);
+  const R = [
+    ["번호는 시스템이 만든다", "사람이 번호를 정하거나 입력하지 않습니다. 형식과 순번은 시스템 설정을 따릅니다."],
+    ["생기면 바로 라벨", "자재는 입고할 때, 생산은 작업 시작할 때(런카드), 분할은 쪼갤 때 바로 출력해 붙입니다."],
+    ["모든 기록은 스캔으로", "이동·투입·실적·출하는 라벨 바코드를 스캔해서 합니다. 손으로 번호를 치지 않습니다."],
+    ["라벨 재발행", "분실·훼손 시 같은 번호로 다시 출력합니다. 재발행 사유와 횟수를 기록합니다."],
+    ["공급사 정보는 따로", "공급사 LOT·제조일·유효기간은 입고 때 함께 입력합니다. 우리 번호에는 넣지 않습니다."],
+    ["형식은 고객사별 설정", "설비·교대 코드를 넣는 등 바꿀 수 있지만, 운영을 시작한 뒤에는 바꾸지 않습니다."],
+  ];
+  R.forEach(([t, d], i) => {
+    const x = 0.5 + (i % 3) * 4.18, y = TOP + Math.floor(i / 3) * 2.35;
+    s.addShape(SH.ROUNDED_RECTANGLE, { x, y, w: 3.97, h: 2.15, fill: { color: C.background2 }, line: { color: C.background2 }, rectRadius: 0.08, objectName: `rule ${t}` });
+    s.addText(String(i + 1), { shape: SH.OVAL, x: x + 0.2, y: y + 0.2, w: 0.55, h: 0.55, fill: { color: C.text2 }, line: { color: C.text2 }, fontFace: F, fontSize: 16, bold: true, color: C.background1, align: "center", valign: "middle", margin: 0, objectName: `rule num ${i + 1}` });
+    txt(s, t, x + 0.9, y + 0.2, 2.9, 0.55, { size: 15, bold: true, color: C.text2, valign: "middle" });
+    txt(s, d, x + 0.25, y + 0.95, 3.5, 1.1, { size: 12.5 });
+  });
+  box(s, [{ text: "확인 필요  ", options: { bold: true, color: C.accent2 } }, { text: "박스·팔레트마다 별도 번호(예: P261203-0001-B001)를 붙여 박스 단위까지 추적할지는 고객사 요구에 따라 정합니다 (OI-LOT-10)." }],
+    0.5, TOP + 4.75, 12.33, 0.65, "key", { size: 12.5, align: "left", margin: 12 });
+  s.addNotes("현장에서 LOT 번호가 제대로 운영되려면 '스캔 없이는 아무것도 기록하지 않는다'는 원칙이 지켜져야 합니다. 손으로 번호를 입력하면 오타가 생기고, 한 번 틀린 연결은 추적 전체를 망가뜨립니다.\n포장 단위 번호(박스 번호)는 자동차 부품처럼 박스 단위 추적을 요구하는 고객이 있는 경우에만 쓰는 선택 기능으로 둡니다. 쓰는 경우 박스 번호는 제품 LOT 아래에 붙는 하위 번호입니다.");
 }
 
 // ======================================================================
-section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로 구현하는 방법\n입고 · 상태 · 이동·분할·병합 · 공정 LOT 실행 · 취소 · 추적");
+section("02", "단위 사용체계", "입고 · 작업지시 · 단위공정 · 생산 · 포장 단계별로\n어떤 단위를 쓰고 무엇을 관리하는지");
+const S2 = "02 단위 사용체계";
+
+// B1. Principle
+{
+  const s = content("단위 사용 원칙: 입력은 현장 단위로, 저장은 하나로", S2);
+  const ins = ["2 BOX", "1 ROLL (실측 98.5 M)", "250 SHOT", "50 YD", "3 COIL (실측 15.6 TON)"];
+  txt(s, "현장에서 입력하는 단위", 0.5, TOP, 3.2, 0.35, { size: 13, bold: true, color: C.text2 });
+  ins.forEach((t, i) => box(s, t, 0.5, TOP + 0.45 + i * 0.55, 3.0, 0.45, "task", { size: 12 }));
+  box(s, [{ text: "단위 환산", options: { bold: true, fontSize: 16, breakLine: true } }, { text: "품목별 환산표와\nLOT 실측값으로 계산", options: { fontSize: 11 } }], 4.3, TOP + 0.9, 2.4, 1.6, "sys", {});
+  path_(s, [[3.5, TOP + 1.7], [4.3, TOP + 1.7]], { color: C.text2, width: 2 });
+  box(s, [{ text: "저장은 기준 단위 하나", options: { bold: true, fontSize: 15, breakLine: true } }, { text: "품목마다 하나: EA · M · KG · KL\n재고 · 실적 · 원가 계산은 모두 이 단위", options: { fontSize: 11 } }], 7.5, TOP + 0.9, 2.9, 1.6, "key", {});
+  line(s, 6.7, TOP + 1.7, 7.5, TOP + 1.7, { color: C.text2, width: 2 });
+  box(s, [{ text: "보여줄 때는 다시 원하는 단위로", options: { bold: true, fontSize: 12, breakLine: true } }, { text: "−48 EA = 2 BOX\n입력한 원래 값도 함께 보관", options: { fontSize: 10.5 } }], 11.0, TOP + 0.9, 1.83, 1.6, "evt", { margin: 4 });
+  line(s, 10.4, TOP + 1.7, 11.0, TOP + 1.7, { color: C.text2, width: 2 });
+  txt(s, "환산값은 세 가지 방식으로 정합니다", 0.5, TOP + 3.35, 8, 0.35, { size: 14, bold: true, color: C.text2 });
+  const K = [
+    ["고정 환산", "누구에게나 같은 값", "1 KG = 1,000 G\n1 YD = 0.9144 M", "시스템 기본 제공"],
+    ["품목별 환산", "품목마다 정한 값", "브래킷 1 BOX = 24 EA\n커버 1 SHOT = 4 EA", "기준정보에 등록"],
+    ["LOT별 실측", "물건마다 다른 값", "롤 ROLL-12 = 98.5 M\n코일 COIL-3 = 5,230 KG", "입고·생산 때 측정 입력"],
+    ["이중 단위", "두 단위를 모두 기록", "원단: 길이 M + 무게 KG\n정유: 부피 KL + 무게 TON", "실측값을 함께 저장"],
+  ];
+  K.forEach(([t, a, ex, who], i) => {
+    const x = 0.5 + i * 3.1, y = TOP + 3.8;
+    s.addShape(SH.ROUNDED_RECTANGLE, { x, y, w: 2.95, h: 1.7, fill: { color: C.background2 }, line: { color: C.background2 }, rectRadius: 0.08, objectName: `kind ${t}` });
+    txt(s, t, x + 0.2, y + 0.1, 1.5, 0.35, { size: 14, bold: true, color: C.text2 });
+    txt(s, a, x + 1.55, y + 0.13, 1.35, 0.3, { size: 10, color: C.accent5, align: "right" });
+    txt(s, ex, x + 0.2, y + 0.55, 2.6, 0.65, { size: 12 });
+    txt(s, who, x + 0.2, y + 1.25, 2.6, 0.3, { size: 10.5, bold: true, color: C.accent1 });
+  });
+  s.addNotes("단위 운영의 원칙은 한 문장입니다: 현장은 익숙한 단위로 입력하고, 시스템은 품목마다 정한 기준 단위 하나로 저장합니다.\n그래야 재고 합계, 수율, 원가 계산이 단위 때문에 틀어지지 않습니다. 화면과 출력물에는 다시 원하는 단위(박스, 롤, 야드 등)로 바꿔 보여주고, 작업자가 입력한 원래 값도 함께 보관합니다.\n환산값은 고정 환산(물리 단위), 품목별 환산(포장 입수, 캐비티 수), LOT별 실측(롤 길이, 코일 무게) 세 가지 방식으로 정하고, 길이와 무게처럼 두 값을 모두 관리해야 하는 품목은 이중 단위로 실측값을 함께 저장합니다.");
+}
+
+// B2. Stage by stage
+{
+  const s = content("업무 단계별 단위 운영과 관리 포인트", S2);
+  const ST = [
+    ["입고", "구매·포장 단위\nTON · COIL · ROLL · DRUM · BOX", "기준 단위로 바꿔 재고에 저장\n입력 원본 보관",
+      ["포장 단위는 LOT별 실측 입력 (코일 무게, 롤 길이)", "이중 단위 품목은 길이·무게 모두 입력", "구매 단위와 재고 단위가 다르면 환산표 확인"]],
+    ["작업지시", "생산 품목 기준 단위\nEA · M · KL", "BOM으로 자재 소요량 계산 후\n자재 기준 단위로 환산",
+      ["BOM 단위와 자재 단위가 다르면 환산 (제품 EA → 코일 KG)", "로스율 포함: 수량 × 소요량 × (1+로스)", "개수 자재는 올림 (37.2 → 38 EA)"]],
+    ["단위공정", "공정별 입력 단위\nSHOT · M · BBL(관측)", "공정 단위 → 기준 단위로 환산\n공정 입력값도 보관",
+      ["공정마다 입력 단위를 라우팅에 지정", "설비 카운터 값과 대조", "다음 공정으로 넘어가는 수량은 기준 단위"]],
+    ["생산 (실적·입고)", "양품·불량: 기준 단위\n필요 시 실측 무게·길이", "제품 LOT 수량 = 기준 단위\n재고 입고",
+      ["이중 단위 품목은 저울로 실측 입력", "롤·코일 생산은 LOT별 실측 기록", "투입 대비 산출(수율)은 같은 단위로 비교"]],
+    ["포장 · 출하", "포장 단위 BOX · PLT · ROLL\n판매 단위 YD · TON", "포장 계층으로 환산해\n기준 단위로 출하 차감",
+      ["포장 입수 변경은 적용 날짜로 관리", "\"2 PLT 5 BOX\" 혼합 표시", "ERP에는 판매 단위로 회신"]],
+  ];
+  const w = (12.33 - 4 * 0.12) / 5;
+  ST.forEach(([t, inU, sys, pts], i) => {
+    const x = 0.5 + i * (w + 0.12);
+    s.addText(`${i + 1}. ${t}`, { shape: i < 4 ? SH.CHEVRON || SH.RIGHT_ARROW : SH.PENTAGON || SH.RECTANGLE, x, y: TOP, w: i < 4 ? w + 0.1 : w, h: 0.55, fill: { color: C.text2 }, line: { color: C.text2 }, fontFace: F, fontSize: 13, bold: true, color: C.background1, align: "center", valign: "middle", margin: 0, objectName: `stage ${t}` });
+    const y0 = TOP + 0.7;
+    s.addShape(SH.ROUNDED_RECTANGLE, { x, y: y0, w, h: 4.85, fill: { color: C.background2 }, line: { color: C.background2 }, rectRadius: 0.06, objectName: `stage card ${t}` });
+    txt(s, "현장 입력 단위", x + 0.12, y0 + 0.1, w - 0.24, 0.28, { size: 10.5, bold: true, color: C.accent1 });
+    box(s, inU, x + 0.12, y0 + 0.4, w - 0.24, 0.75, "task", { size: 10.5 });
+    txt(s, "시스템 처리", x + 0.12, y0 + 1.27, w - 0.24, 0.28, { size: 10.5, bold: true, color: C.accent3 });
+    box(s, sys, x + 0.12, y0 + 1.57, w - 0.24, 0.75, "sys", { size: 10.5 });
+    txt(s, "관리 포인트", x + 0.12, y0 + 2.45, w - 0.24, 0.28, { size: 10.5, bold: true, color: C.accent4 });
+    pts.forEach((p, k) => {
+      marker(s, k + 1, x + 0.12, y0 + 2.8 + k * 0.67, 0.24);
+      txt(s, p, x + 0.42, y0 + 2.77 + k * 0.67, w - 0.52, 0.62, { size: 10.5 });
+    });
+  });
+  s.addNotes("업무흐름의 다섯 단계마다 단위를 어떻게 다루는지 정리했습니다.\n입고: 구매·포장 단위로 입력하되, 코일이나 롤처럼 물건마다 양이 다른 포장은 반드시 실측값을 함께 입력합니다.\n작업지시: 지시 수량은 생산 품목의 기준 단위이고, BOM으로 자재 소요량을 계산할 때 자재 단위로 환산합니다. 볼트처럼 개수로 세는 자재는 소수점이 나오면 올립니다.\n단위공정: 사출의 SHOT, 원단의 M, 정유의 관측 BBL처럼 공정마다 현장에서 쓰는 단위로 입력받아 기준 단위로 환산합니다. 설비 카운터와 대조할 수 있도록 입력 원본을 남깁니다.\n생산: 실적과 제품 LOT 수량은 기준 단위입니다. 무게도 관리하는 품목은 저울 실측값을 함께 저장합니다.\n포장·출하: 박스·팔레트 같은 포장 계층으로 출하하고, 차감은 기준 단위로 합니다. 포장 입수가 바뀌면 적용 날짜를 두고 새로 등록합니다.");
+}
+
+// B3. Industry examples
+{
+  const s = content("업종별 단계별 단위 예시", S2);
+  table(s, [
+    ["업종 · 제품 (기준 단위)", "1. 입고", "2. 작업지시", "3. 단위공정", "4. 생산", "5. 포장 · 출하"],
+    ["자동차부품\n브래킷 (EA)", "코일 3 COIL\n실측 15.6 TON → KG", "1,000 EA 지시\n→ 코일 875.5 KG\n(0.85 KG/EA, 로스 3%)", "프레스 · 용접 · 도장\n모두 EA", "양품 980 EA\n불량 20 EA", "1 BOX = 24 EA\n1 PLT = 40 BOX\n2 PLT 5 BOX = 2,040 EA"],
+    ["사출\n커버 (EA)", "수지 25 KG 포대\n→ KG", "10,000 EA 지시\n→ 수지 KG 계산", "사출 SHOT 입력\n1 SHOT = 4 EA", "250 SHOT\n= 1,000 EA 저장", "1 BOX = 100 EA"],
+    ["원단\n가공원단 (M, 보조 KG)", "원사 BAG\n실측 KG", "5,000 M 지시\n→ 원사 1,500 KG\n(0.3 KG/M)", "제직 · 염색 M\n권취 ROLL (실측 M)", "ROLL별 M + KG\n저울 실측", "ROLL 단위 출하\n판매 YD 가능"],
+    ["정유\n경유 (KL 표준온도, 보조 TON)", "원유 BBL 관측\n→ 표준 온도 환산", "KL 단위 지시", "증류 BBL(관측)\n→ 표준 부피 환산", "탱크 KL\n+ 밀도로 TON", "출하 L · KL\n정산 TON"],
+  ], 0.5, TOP, [2.25, 2.0, 2.15, 2.0, 1.85, 2.08], { size: 11, hsize: 12, rowH: 0.98, boldFirst: true, name: "industry examples" });
+  box(s, [{ text: "공통 규칙  ", options: { bold: true, color: C.accent2 } }, { text: "어느 업종이든 저장은 기준 단위 하나 · 작업자가 입력한 원래 단위와 값은 함께 보관 · 소수점 자릿수는 단위마다 정함 (EA 0자리, KG 3자리)" }],
+    0.5, TOP + 5.05, 12.33, 0.5, "key", { size: 12, align: "left", margin: 10 });
+  s.addNotes("같은 다섯 단계를 업종별로 적용한 예시입니다.\n자동차부품은 개수(EA) 중심이라 단순하지만, 원자재(코일)는 무게로 들어오고 제품은 박스·팔레트로 나갑니다.\n사출은 설비가 SHOT 단위로 세므로 공정 단위를 SHOT으로 두고 캐비티 수로 EA를 계산합니다.\n원단은 길이와 무게를 모두 관리하는 이중 단위 품목입니다. 롤마다 길이와 무게를 실측합니다. 0.3 KG/M는 폭 1,500 mm, 평량 200 g/m² 원단의 예입니다.\n정유는 온도에 따라 부피가 변하므로 관측 부피를 표준 온도 부피로 환산하고, 밀도로 무게를 계산합니다. 이 계산은 업종 확장 기능으로 제공합니다.");
+}
+// ======================================================================
+section("03", "LOT 기능별 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로 구현하는 방법\n입고 · 상태 · 이동·분할·병합 · 공정 LOT 실행 · 취소 · 추적");
+
+// Plain common principles
+{
+  const s = content("모든 처리에 공통으로 적용하는 5가지 안전장치", "03 LOT 기능별 처리흐름");
+  txt(s, "현장에서 생기는 상황", 0.5, TOP, 5.2, 0.35, { size: 13, bold: true, color: C.accent4 });
+  txt(s, "시스템이 하는 일", 6.4, TOP, 6.4, 0.35, { size: 13, bold: true, color: C.accent3 });
+  const R = [
+    ["스캐너를 두 번 눌렀다 / 통신이 끊겨 다시 보냈다", "요청마다 붙은 번호로 이미 처리한 요청인지 확인해 한 번만 처리합니다. 자재가 두 번 빠지지 않습니다."],
+    ["두 사람이 같은 자재 LOT을 동시에 투입했다", "먼저 온 요청부터 처리하고, 나중 요청은 최신 잔량으로 다시 확인합니다. 부족하면 '잔량 부족'을 안내합니다."],
+    ["BOX, ROLL, SHOT처럼 단위가 제각각 들어온다", "처리 시작 전에 기준 단위로 바꿉니다. 이후 계산은 모두 같은 단위로 합니다."],
+    ["처리 도중 한 단계가 실패했다", "그 요청에서 한 일을 전부 취소합니다. 재고만 빠지고 실적은 없는 식의 '반쪽 저장'이 생기지 않습니다."],
+    ["ERP가 멈춰 있다", "현장 처리는 먼저 저장하고, ERP 전송은 따로 모아 두었다가 자동으로 다시 보냅니다. 현장 작업은 멈추지 않습니다."],
+  ];
+  R.forEach(([a, b], i) => {
+    const y = TOP + 0.45 + i * 0.95;
+    s.addText(String(i + 1), { shape: SH.OVAL, x: 0.5, y: y + 0.12, w: 0.55, h: 0.55, fill: { color: C.text2 }, line: { color: C.text2 }, fontFace: F, fontSize: 16, bold: true, color: C.background1, align: "center", valign: "middle", margin: 0, objectName: `principle ${i + 1}` });
+    box(s, a, 1.2, y, 4.5, 0.8, "task", { size: 12.5, align: "left", margin: 10, bold: true });
+    line(s, 5.75, y + 0.4, 6.35, y + 0.4, { color: C.text2, width: 2 });
+    box(s, b, 6.4, y, 6.43, 0.8, "soft", { size: 12, align: "left", margin: 10 });
+  });
+  txt(s, "개발용 상세 설계(모듈 구조, 처리 순서, 잠금 방식, 이벤트 전송)는 문서 끝 '부록'에 있습니다.", 0.5, TOP + 5.25, 12.33, 0.3, { size: 11, color: C.accent5 });
+  s.addNotes("이 장의 기능별 처리흐름에 모두 공통으로 깔려 있는 다섯 가지 안전장치입니다. 개발 용어로는 각각 멱등성, 동시성 제어(행 잠금), 입구 단위 환산, 트랜잭션 원자성, Outbox 패턴이라고 부르며, 부록 A1~A4에 개발자용 상세가 있습니다.\n현장 입장에서는 '두 번 눌러도, 동시에 해도, 단위가 달라도, 중간에 실패해도, ERP가 멈춰도 데이터가 틀어지지 않는다'로 이해하면 됩니다.");
+}
 
 // 9. F01 receipt
 {
-  const s = content("LOT-F01 자재 입고 LOT 생성", "02 LOT 처리흐름");
+  const s = content("LOT-F01 자재 입고 LOT 생성", "03 LOT 기능별 처리흐름");
   const f = new Flow(s, { cols: 3, rows: 7, nw: 2.3, nh: 0.52, dw: 2.3, dh: 0.66 });
   f.add("a", 1, 0, "io", "입고 요청", "품목 · 입력 단위 수량 · 공급사 LOT", { m: 1 })
     .add("b", 1, 1, "dec", "LOT 관리 품목?", "")
@@ -463,7 +636,7 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 
 // 10. F03/F04
 {
-  const s = content("LOT-F03 · F04 검사 판정 반영과 보류 · 해제", "02 LOT 처리흐름");
+  const s = content("LOT-F03 · F04 검사 판정 반영과 보류 · 해제", "03 LOT 기능별 처리흐름");
   const f = new Flow(s, { cols: 3, rows: 6, nw: 2.3, nh: 0.56, dw: 2.3, dh: 0.7 });
   f.add("a", 1, 0, "io", "상태 변경 요청", "판정 결과 / 보류 / 해제", { m: 1 })
     .add("b", 1, 1, "dec", "종료 상태 LOT?", "")
@@ -492,7 +665,7 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 
 // 11. F05/F06/F07
 {
-  const s = content("LOT-F05 · F06 · F07 이동 · 분할 · 병합", "02 LOT 처리흐름");
+  const s = content("LOT-F05 · F06 · F07 이동 · 분할 · 병합", "03 LOT 기능별 처리흐름");
   const cw = 2.7, gx = (DW - 3 * cw) / 2;
   const cols = [
     ["이동", [["io", "이동 요청", "출발·도착 위치, 수량"], ["dec", "잔량 ≥ 수량?", ""], ["db", "MOV 2건 기록", "출발 −, 도착 +, 같은 묶음 ID"], ["db", "잔량 갱신", "LOT 번호는 그대로"], ["evt", "LotMoved", ""]], "E006"],
@@ -520,7 +693,7 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 
 // 12. F08/F09
 {
-  const s = content("LOT-F08 · F09 공정 LOT 생성과 작업 시작", "02 LOT 처리흐름");
+  const s = content("LOT-F08 · F09 공정 LOT 생성과 작업 시작", "03 LOT 기능별 처리흐름");
   const cw = 4.1;
   txt(s, "공정 LOT 생성", DX, TOP, cw, 0.35, { size: 15, bold: true, color: C.text2, align: "center" });
   txt(s, "작업 시작", DX + cw + 0.2, TOP, cw, 0.35, { size: 15, bold: true, color: C.text2, align: "center" });
@@ -559,7 +732,7 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 
 // 13. F10 consumption
 {
-  const s = content("LOT-F10 자재 투입: 검증 체인과 처리", "02 LOT 처리흐름");
+  const s = content("LOT-F10 자재 투입: 검증 체인과 처리", "03 LOT 기능별 처리흐름");
   const f = new Flow(s, { cols: 7, rows: 5, nw: 1.05, nh: 0.78 });
   const V = [["가용 상태", "E002 · E009"], ["BOM 품목", "E003"], ["현장 위치", "E019(설정)"], ["유효기간", "E005"], ["선입선출", "E004·경고"], ["잔량", "E006"]];
   f.add("in", 0, 0, "io", "자재 LOT 스캔", "투입 수량", { m: 1 });
@@ -592,7 +765,7 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 
 // 14. F11 part1
 {
-  const s = content("LOT-F11 공정 실적 처리 (1/2): 수량 검증부터 누적까지", "02 LOT 처리흐름");
+  const s = content("LOT-F11 공정 실적 처리 (1/2): 수량 검증부터 누적까지", "03 LOT 기능별 처리흐름");
   const f = new Flow(s, { cols: 3, rows: 8, nw: 2.35, nh: 0.48, dw: 2.5, dh: 0.6 });
   f.add("a", 1, 0, "io", "실적 요청", "양품 · 불량(공정 단위) · 완료 여부", { m: 1 })
     .add("b", 1, 1, "proc", "잠금 · 상태 확인", "공정 실적 RUNNING · LOT 가용")
@@ -623,7 +796,7 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 
 // 15. F11 part2
 {
-  const s = content("LOT-F11 공정 실적 처리 (2/2): 완료 처리와 생산입고", "02 LOT 처리흐름");
+  const s = content("LOT-F11 공정 실적 처리 (2/2): 완료 처리와 생산입고", "03 LOT 기능별 처리흐름");
   const f = new Flow(s, { cols: 3, rows: 7, nw: 2.35, nh: 0.52, dw: 2.4, dh: 0.66 });
   f.add("a", 1, 0, "io", "완료 처리 시작", "")
     .add("b", 1, 1, "db", "LOT 수량 = 양품 수량", "다음 공정 투입 가능 수량", { m: 1 })
@@ -649,7 +822,7 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 
 // 16. F13 reversal
 {
-  const s = content("LOT-F13 실적 취소: 처리 순서를 거꾸로 되돌리기", "02 LOT 처리흐름");
+  const s = content("LOT-F13 실적 취소: 처리 순서를 거꾸로 되돌리기", "03 LOT 기능별 처리흐름");
   s.addShape(SH.ROUNDED_RECTANGLE, { x: DX, y: TOP, w: DW, h: 0.95, fill: { color: C.background2 }, line: { color: C.background2 }, rectRadius: 0.06, objectName: "precheck" });
   txt(s, "취소 전 확인", DX + 0.2, TOP + 0.08, 2, 0.3, { size: 12, bold: true, color: C.text2 });
   marker(s, 1, DX - 0.1, TOP - 0.1);
@@ -679,7 +852,7 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 
 // 17. Trace
 {
-  const s = content("LOT-F15 추적 조회 처리", "02 LOT 처리흐름");
+  const s = content("LOT-F15 추적 조회 처리", "03 LOT 기능별 처리흐름");
   const f = new Flow(s, { cols: 3, rows: 7, nw: 2.35, nh: 0.52, dw: 2.4, dh: 0.66 });
   f.add("a", 1, 0, "io", "추적 요청", "LOT · 방향 · 최대 깊이", { m: 1 })
     .add("b", 1, 1, "proc", "시작 LOT 확인", "테넌트 범위(RLS)")
@@ -708,7 +881,7 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 
 // 18. Consistency batch
 {
-  const s = content("정합성 검증 배치", "02 LOT 처리흐름");
+  const s = content("정합성 검증 배치", "03 LOT 기능별 처리흐름");
   const f = new Flow(s, { cols: 3, rows: 6, nw: 2.6, nh: 0.58, dw: 2.4, dh: 0.7 });
   f.add("a", 1, 0, "io", "일일 스케줄", "사이트별 야간 실행", { m: 1 })
     .add("b", 1, 1, "proc", "검사 1", "LOT 수량 = 위치별 잔량 합계", { m: 2 })
@@ -729,11 +902,11 @@ section("02", "LOT 처리흐름", "SPEC-LOT-001의 기능을 처리 순서대로
 }
 
 // ======================================================================
-section("03", "단위 처리흐름", "SPEC-UOM-001의 환산·저장 규칙을 구현하는 방법\n수량 파이프라인 · 환산 해석 · 이중 단위 · 소요량 · 기준정보 검증");
+section("04", "단위 기능별 처리흐름", "SPEC-UOM-001의 환산·저장 규칙을 구현하는 방법\n수량 파이프라인 · 환산 해석 · 이중 단위 · 소요량 · 기준정보 검증");
 
 // 20. Quantity pipeline
 {
-  const s = content("수량 입력에서 저장까지의 처리", "03 단위 처리흐름");
+  const s = content("수량 입력에서 저장까지의 처리", "04 단위 기능별 처리흐름");
   const steps = [["io", "API 입력", "{ value, uom }"], ["proc", "Quantity 생성", "값 + 단위"], ["proc", "입력 검증", "허용 단위 · 정수"], ["proc", "기준 단위 환산", "toBase(ctx)"], ["proc", "저장 반올림", "소수 6자리"], ["proc", "도메인 처리", "기준 단위만"], ["db", "저장", "기준 + 입력 원본"]];
   const ex = ["\"value\": \"2\"\n\"uom\": \"BOX\"", "Quantity(2, BOX)", "BOX = 출하 허용\n정수 단위 OK", "f(BOX) = 24\n→ 48 EA", "48.000000 EA", "출하: 부호 −\n−48 EA", "qty_delta −48\ninput 2 BOX"];
   const bw = 1.1, gap = (DW - 7 * bw) / 6, y = TOP + 0.35, bh = 0.85;
@@ -761,7 +934,7 @@ section("03", "단위 처리흐름", "SPEC-UOM-001의 환산·저장 규칙을 �
 
 // 21. Conversion resolution
 {
-  const s = content("환산 해석 흐름: 어떤 계수를 쓸지 정하는 순서", "03 단위 처리흐름");
+  const s = content("환산 해석 흐름: 어떤 계수를 쓸지 정하는 순서", "04 단위 기능별 처리흐름");
   const f = new Flow(s, { cols: 3, rows: 8, nw: 2.2, nh: 0.48, dw: 2.75, dh: 0.58 });
   const D = [
     ["d1", "같은 단위?", "그대로 반환", ""],
@@ -793,7 +966,7 @@ section("03", "단위 처리흐름", "SPEC-UOM-001의 환산·저장 규칙을 �
 
 // 22. Catch weight
 {
-  const s = content("이중 단위(보조 수량) 처리 흐름", "03 단위 처리흐름");
+  const s = content("이중 단위(보조 수량) 처리 흐름", "04 단위 기능별 처리흐름");
   const f = new Flow(s, { cols: 3, rows: 7, nw: 2.3, nh: 0.52, dw: 2.4, dh: 0.64 });
   f.add("a", 1, 0, "io", "재고 변동 처리", "입고 · 실적 · 출하 · 이동 · 조정", { m: 1 })
     .add("b", 1, 1, "dec", "이중 단위 품목?", "")
@@ -823,7 +996,7 @@ section("03", "단위 처리흐름", "SPEC-UOM-001의 환산·저장 규칙을 �
 
 // 23. BOM requirement / backflush
 {
-  const s = content("BOM 소요량 계산과 백플러시 차감", "03 단위 처리흐름");
+  const s = content("BOM 소요량 계산과 백플러시 차감", "04 단위 기능별 처리흐름");
   const f = new Flow(s, { cols: 3, rows: 8, nw: 2.3, nh: 0.48, dw: 2.2, dh: 0.6 });
   f.add("a", 1, 0, "io", "생산 수량", "작업지시 또는 실적", { m: 1 })
     .add("b", 1, 1, "proc", "상위 기준 단위로 환산", "")
@@ -856,7 +1029,7 @@ section("03", "단위 처리흐름", "SPEC-UOM-001의 환산·저장 규칙을 �
 
 // 24. Op UOM & master data validation
 {
-  const s = content("공정 단위 실적과 기준정보 저장 검증", "03 단위 처리흐름");
+  const s = content("공정 단위 실적과 기준정보 저장 검증", "04 단위 기능별 처리흐름");
   const cw = 4.1;
   txt(s, "공정 단위 실적 (예: 사출, 1 SHOT = 4 EA)", DX, TOP, cw, 0.35, { size: 13, bold: true, color: C.text2, align: "center" });
   txt(s, "품목 · 라우팅 저장 검증", DX + cw + 0.2, TOP, cw, 0.35, { size: 13, bold: true, color: C.text2, align: "center" });
@@ -891,11 +1064,11 @@ section("03", "단위 처리흐름", "SPEC-UOM-001의 환산·저장 규칙을 �
 }
 
 // ======================================================================
-section("04", "구현 계획", "개발 순서, 테스트 전략, 착수 전 확인할 사항");
+section("05", "구현 계획", "개발 순서, 테스트 전략, 착수 전 확인할 사항");
 
 // 26. Roadmap
 {
-  const s = content("구현 순서: 의존 관계에 따른 6단계", "04 구현 계획");
+  const s = content("구현 순서: 의존 관계에 따른 6단계", "05 구현 계획");
   const P = [
     ["플랫폼 공통", "테넌트 · RLS\n멱등성 · outbox\n채번 · 다국어 · 오류 코드", "TS-LOT-03, 17"],
     ["단위 (UOM)", "단위 마스터 · 시드\nQuantity · UomService\n업종 프로파일", "TS-UOM 전체"],
@@ -922,7 +1095,7 @@ section("04", "구현 계획", "개발 순서, 테스트 전략, 착수 전 확�
 
 // 27. Test strategy
 {
-  const s = content("테스트 전략", "04 구현 계획");
+  const s = content("테스트 전략", "05 구현 계획");
   const L = [
     ["E2E 시나리오", "입고 → 투입 → 실적 → 생산입고 → 추적 한 바퀴", 3.6, "evt"],
     ["동시성 · 멱등성", "동시 투입, 재전송, 잠금 대기 시간 초과", 5.0, "warn"],
@@ -946,7 +1119,7 @@ section("04", "구현 계획", "개발 순서, 테스트 전략, 착수 전 확�
 
 // 28. Open items
 {
-  const s = content("착수 전 확인할 사항", "04 구현 계획");
+  const s = content("착수 전 확인할 사항", "05 구현 계획");
   table(s, [
     ["#", "항목", "선택지", "영향", "권장안"],
     ["1", "LOT 미관리 품목 저장 (신규 OI-LOT-09)", "기본 LOT 자동 사용 / lot_id 비워 두기", "잔량 키, 백플러시", "품목·사이트별 기본 LOT"],
@@ -954,10 +1127,134 @@ section("04", "구현 계획", "개발 순서, 테스트 전략, 착수 전 확�
     ["3", "이벤트 전달 방식", "내부 버스 + 폴링 / 메시지 브로커", "발행기 구현", "초기는 내부 버스"],
     ["4", "현장 단말 오프라인", "온라인 전용 / 오프라인 입력 후 동기화", "멱등성·충돌 처리", "초기는 온라인 전용"],
     ["5", "라벨 출력 방식", "프린터 명령(ZPL) 직접 / PDF", "LabelRenderer", "ZPL 기본 + PDF 대체"],
+    ["6", "박스·팔레트 번호 (신규 OI-LOT-10)", "LOT까지만 / 박스 번호까지", "포장 라벨, 출하 스캔", "고객 요구 시 선택 기능"],
   ], 0.5, TOP, [0.45, 3.2, 3.4, 2.4, 2.88], { size: 12, hsize: 12.5, rowH: 0.62, name: "open items" });
-  box(s, [{ text: "다음 단계  ", options: { bold: true, color: C.accent2 } }, { text: "위 5가지가 정해지면 1단계(플랫폼 공통) 프로젝트 골격과 DB 마이그레이션 스크립트부터 만들 수 있습니다." }],
-    0.5, TOP + 4.3, 12.33, 0.7, "key", { size: 13, align: "left", margin: 12 });
+  box(s, [{ text: "다음 단계  ", options: { bold: true, color: C.accent2 } }, { text: "위 6가지가 정해지면 1단계(플랫폼 공통) 프로젝트 골격과 DB 마이그레이션 스크립트부터 만들 수 있습니다." }],
+    0.5, TOP + 4.65, 12.33, 0.7, "key", { size: 13, align: "left", margin: 12 });
   s.addNotes("1번은 처리흐름을 그리면서 새로 발견한 항목입니다. 명세서에서는 재고 잔량에 LOT이 필수인데, LOT 관리를 하지 않는 품목을 어떻게 저장할지 정해야 합니다. 기본 LOT 방식을 쓰면 재고·투입 로직을 하나로 유지할 수 있어 권장합니다.\n2~5번은 구현 방식에 영향을 주는 기술 결정입니다. 특히 기술 스택이 정해져야 프로젝트 골격을 만들 수 있습니다.");
+}
+
+// ======================================================================
+section("부록", "개발 상세: 공통 처리 구조", "개발자용 참고 자료\n모듈 구성, 요청 처리 순서, 동시 처리 제어, 이벤트 전송 방식");
+
+// 4. Modules
+{
+  const s = content("부록 A1 · 모듈 구성과 호출 방향", "부록 개발 상세: 공통 처리 구조");
+  box(s, [{ text: "API 계층  ", options: { bold: true } }, { text: "관리자 웹 · 현장 단말 · ERP 연동 어댑터 (모두 같은 API 사용)" }], DX, TOP, DW, 0.5, "key", { size: 12, align: "left", margin: 10 });
+  const mods = [
+    ["quality", "검사 의뢰·결과·판정\nQcService"],
+    ["production", "작업지시 · 공정 LOT 실행\nWipService"],
+    ["lot", "LOT · 계보 · 추적 · 라벨\nLotService · TraceService"],
+    ["inventory", "재고 트랜잭션 · 잔량\nInventoryService.post"],
+    ["platform", "테넌트 · 멱등성 · 채번 · outbox · UOM · 다국어"],
+  ];
+  const mw = 1.55, gap = (DW - 5 * mw) / 4, my = TOP + 0.95, mh = 1.7;
+  const MX = (i) => DX + i * (mw + gap);
+  mods.forEach(([t, d], i) => {
+    node(s, t, d, MX(i), my, mw, mh, i === 3 ? "sys" : i === 4 ? "soft" : "task", { tsize: 13, dsize: 10 });
+    line(s, MX(i) + mw / 2, TOP + 0.5, MX(i) + mw / 2, my, { width: 1 });
+  });
+  for (let i = 1; i < 4; i++) line(s, MX(i) + mw, my + mh / 2, MX(i + 1), my + mh / 2, { color: C.text2 });
+  path_(s, [[MX(0) + mw / 2, my + mh], [MX(0) + mw / 2, my + mh + 0.3], [MX(2) + mw / 2, my + mh + 0.3], [MX(2) + mw / 2, my + mh]], { color: C.text2 });
+  label(s, "applyQcResult", MX(0) + mw / 2, my + mh + 0.32, MX(2) - MX(0), { align: "center" });
+  [[1, 1], [2, 3], [3, 0]].forEach(([k, i]) => marker(s, k, MX(i) - 0.12, my - 0.14, 0.26));
+  box(s, [{ text: "Outbox → 이벤트 발행기 → 구독자  ", options: { bold: true } }, { text: "ERP 어댑터 · 라벨 출력 · 검사 의뢰 · 확장 모듈(설비, SPC)" }], DX, TOP + 3.35, DW, 0.55, "evt", { size: 12, align: "left", margin: 10 });
+  marker(s, 4, DX - 0.1, TOP + 3.22);
+  box(s, [{ text: "extension-spi  ", options: { bold: true } }, { text: "LotNumberGenerator · ConsumptionValidator · LotMergeRule · LabelRenderer · DerivedConversionProvider" }], DX, TOP + 4.1, DW, 0.55, "soft", { size: 11.5, align: "left", margin: 10 });
+  marker(s, 5, DX - 0.1, TOP + 3.97);
+  txt(s, "화살표 = 호출 방향 (역방향 호출 금지)", DX, TOP + 4.85, DW, 0.3, { size: 11, color: C.accent5 });
+  panel(s, [
+    ["한 방향 호출", "production → lot → inventory → platform 순서로만 호출합니다. 반대 방향은 이벤트로 연결합니다."],
+    ["재고 변경 진입점은 하나", "모든 재고 변경은 InventoryService.post만 거칩니다. 다른 모듈은 잔량 테이블을 직접 바꾸지 않습니다."],
+    ["품질은 LOT 서비스 호출", "판정 결과는 lot.applyQcResult로 반영해 상태 규칙을 한 곳에서 관리합니다."],
+    ["모듈 간 느슨한 연결", "ERP 전송, 라벨, 확장 모듈은 이벤트 구독자로 붙여 코어 처리에 영향을 주지 않습니다."],
+    ["고객사 확장", "검증·채번·라벨·환산처럼 고객사마다 다른 로직은 SPI 구현체를 교체해 처리합니다."],
+  ], { title: "구현 주석" });
+  s.addNotes("모듈러 모놀리스 구조입니다. 하나의 애플리케이션으로 배포하지만 모듈 경계와 호출 방향은 엄격히 지킵니다. 나중에 특정 모듈을 별도 서비스로 분리할 때 이 경계가 그대로 서비스 경계가 됩니다.\n호출 방향 규칙은 아키텍처 테스트(예: 패키지 의존성 검사)로 빌드 시 자동 검증하는 것을 권장합니다.\nplatform 모듈에는 업무 로직이 없고, 모든 모듈이 공통으로 쓰는 기능만 둡니다.");
+}
+
+// 5. Pipeline
+{
+  const s = content("부록 A2 · 공통 요청 처리 파이프라인 (모든 쓰기 기능)", "부록 개발 상세: 공통 처리 구조");
+  const f = new Flow(s, { cols: 5, rows: 4, nw: 1.42, nh: 0.78, dw: 1.5, dh: 0.9 });
+  f.add("dup", 2, 0, "io", "저장된 응답 반환", "같은 결과 재전송", { h: 0.62 })
+    .add("a1", 0, 1, "io", "요청 수신", "client_request_id", { m: 1 })
+    .add("a2", 1, 1, "proc", "인증 · 테넌트", "app.tenant_id 설정")
+    .add("a3", 2, 1, "dec", "처리 이력 있음?", "", { m: 2 })
+    .add("a4", 3, 1, "proc", "단위 환산", "Quantity → 기준 단위", { m: 3 })
+    .add("a5", 4, 1, "proc", "입력 검증", "형식 · 권한")
+    .add("a6", 4, 2, "db", "트랜잭션 · 잠금", "고정 순서", { m: 4 })
+    .add("a7", 3, 2, "proc", "업무 검증", "상태 · 수량 · SPI")
+    .add("a8", 2, 2, "db", "업무 처리", "도메인 + 재고 post")
+    .add("a9", 1, 2, "evt", "outbox · 요청 로그", "같은 트랜잭션", { m: 5 })
+    .add("a10", 0, 2, "io", "커밋 · 응답", "")
+    .add("er", 2, 3, "err", "롤백 → 오류 응답", "{ code, messageKey, message, details }", { w: 4.2, h: 0.62, m: 6 });
+  f.edge("a1", "a2").edge("a2", "a3").edge("a3", "a4", { label: "없음", kind: "yes" }).edge("a3", "dup", { label: "있음", kind: "no" })
+    .edge("a4", "a5").edge("a5", "a6").edge("a6", "a7").edge("a7", "a8").edge("a8", "a9").edge("a9", "a10")
+    .edge("a7", "er", { kind: "no", dash: "dash", label: "실패", via: "v", pts: (A, B) => [[A.cx, A.y + A.h], [A.cx, B.y]] });
+  path_(s, [[f.n.a6.x + f.n.a6.w, f.n.a6.cy], [f.n.a6.x + f.n.a6.w + 0.08, f.n.a6.cy], [f.n.a6.x + f.n.a6.w + 0.08, f.n.er.cy], [f.n.er.x + f.n.er.w, f.n.er.cy]], { color: C.accent4, dash: "dash", width: 1.25 });
+  panel(s, [
+    ["멱등성 키", "단말은 요청마다 UUID를 만들고, 응답이 없으면 같은 ID로 재전송합니다."],
+    ["재요청 처리", "이미 처리된 ID면 업무 로직을 다시 실행하지 않고 저장된 응답을 그대로 돌려줍니다."],
+    ["환산은 입구에서", "트랜잭션 전에 기준 단위로 바꿉니다. 이후 로직은 기준 단위만 다룹니다."],
+    ["잠금 순서 고정", "작업지시 → 공정 LOT → 자재 LOT(id 순) → 잔량(id 순). 교착 상태를 막습니다."],
+    ["outbox와 요청 로그", "업무 데이터와 같은 트랜잭션에 기록해 이벤트 누락을 막습니다."],
+    ["오류는 전부 롤백", "중간 실패도 전체 취소합니다. 오류 메시지는 메시지 키로 다국어 처리합니다."],
+  ], { title: "구현 주석" });
+  s.addNotes("모든 쓰기 API(입고, 이동, 분할, 작업 시작, 투입, 실적, 취소 등)는 이 10단계 파이프라인을 공통으로 거칩니다. 기능별 처리흐름도에서는 이 공통 부분을 생략하고 '업무 검증'과 '업무 처리'에 해당하는 부분만 그립니다.\n구현 방법: ①~⑤와 ⑨~⑩은 공통 미들웨어나 애플리케이션 서비스의 템플릿 메서드로 한 번만 구현하고, 기능별 서비스는 ⑦ 검증과 ⑧ 처리만 구현합니다.\n테넌트 컨텍스트: 요청마다 DB 세션에 app.tenant_id를 설정해 RLS 정책이 자동 적용되게 합니다. 커넥션 풀을 쓰면 반환 시 반드시 초기화합니다.");
+}
+
+// 6. Concurrency sequence
+{
+  const s = content("부록 A3 · 동시성 제어와 재전송 처리 (시퀀스)", "부록 개발 상세: 공통 처리 구조");
+  seq(s, ["단말 A", "단말 B", "API 서비스", "DB"], [
+    [0, 2, "투입 요청 req-1 (LOT R-01, 10 KG)", { m: 1 }],
+    [2, 3, "잠금: 작업지시 → 공정 LOT → R-01 → 잔량"],
+    [1, 2, "투입 요청 req-2 (같은 R-01, 10 KG)"],
+    [2, 3, "같은 순서로 잠금 시도 → 대기", { dash: "dash", m: 2 }],
+    [2, 3, "A 처리 · 요청 로그 저장 · 커밋"],
+    [2, 0, "응답 유실 (네트워크 끊김)", { color: C.accent4, dash: "dash" }],
+    [3, 2, "B 잠금 획득 → R-01 잔량 0", { m: 3 }],
+    [2, 1, "LOT-E006 수량 초과 → 다른 LOT 스캔 안내", { color: C.accent4 }],
+    [0, 2, "응답 없음 → 같은 req-1 재전송", { m: 4 }],
+    [2, 3, "client_request_log 조회 → 이미 처리됨"],
+    [2, 0, "저장된 응답 반환 (중복 투입 없음)", { color: C.accent6 }],
+  ], { sysIdx: 2 });
+  panel(s, [
+    ["행 잠금", "재고를 차감하기 전에 대상 행을 SELECT … FOR UPDATE로 잠그고 잔량을 다시 확인합니다."],
+    ["대기 후 재검증", "B는 A가 끝날 때까지 기다린 뒤 최신 잔량으로 검증하므로 음수 재고가 생기지 않습니다."],
+    ["명확한 오류", "잔량 부족은 LOT-E006으로 응답하고, 단말은 다른 LOT 스캔을 안내합니다."],
+    ["재전송 안전", "응답을 못 받은 A가 재전송해도 요청 로그로 걸러져 두 번 투입되지 않습니다."],
+    ["잠금 대기 제한", "lock_timeout(예: 5초)을 넘기면 LOT-E014로 응답해 단말이 다시 시도하게 합니다."],
+  ], { title: "구현 주석" });
+  s.addNotes("현장에서 가장 자주 생기는 동시성 상황은 같은 자재 LOT을 두 작업자가 동시에 투입하는 경우와, 무선망 문제로 같은 요청이 두 번 들어오는 경우입니다. 두 경우를 이 시퀀스처럼 처리합니다.\n잠금 범위는 필요한 행만으로 제한하고, 트랜잭션 안에서 외부 호출(ERP, 프린터)을 하지 않습니다. 외부 호출은 모두 outbox를 통해 커밋 이후에 합니다.\n테스트: TS-LOT-10(동시 투입), TS-LOT-03(재전송)을 자동화된 동시성 테스트로 구현합니다.");
+}
+
+// 7. Outbox
+{
+  const s = content("부록 A4 · 이벤트 발행 흐름 (Outbox)", "부록 개발 상세: 공통 처리 구조");
+  const f = new Flow(s, { cols: 4, rows: 3, nw: 1.75, nh: 0.85, dw: 1.75, dh: 0.95 });
+  f.add("t", 0, 0, "db", "업무 트랜잭션", "도메인 변경 + outbox INSERT", { m: 1 })
+    .add("c", 1, 0, "proc", "커밋", "이벤트 확정")
+    .add("p", 2, 0, "proc", "발행기 (폴링)", "미발행 조회 SKIP LOCKED", { m: 2 })
+    .add("b", 3, 0, "io", "이벤트 버스", "내부 버스 또는 브로커")
+    .add("d", 2, 1, "dec", "전송 성공?", "", { m: 3 })
+    .add("sub", 3, 1, "evt", "구독자", "ERP · 라벨 · 검사 의뢰 · 확장", { m: 4 })
+    .add("r", 1, 1, "proc", "재시도 대기", "attempts + 1, 지수 백오프")
+    .add("ok", 2, 2, "db", "published_at 기록", "")
+    .add("x", 1, 2, "err", "한도 초과", "실패 목록 · 운영 알림", { m: 5 });
+  f.edge("t", "c").edge("c", "p").edge("p", "b", { label: "전송" }).edge("p", "d").edge("b", "sub")
+    .edge("d", "ok", { label: "예", kind: "yes" }).edge("d", "r", { label: "아니오", kind: "no" })
+    .edge("r", "p", { dash: "dash", label: "다음 주기", pts: (A, B) => [[A.cx, A.y], [A.cx, B.y + B.h + 0.25], [B.cx - 0.5, B.y + B.h + 0.25], [B.cx - 0.5, B.y + B.h]] })
+    .edge("r", "x", { kind: "no", label: "한도 초과" });
+  panel(s, [
+    ["같은 트랜잭션에 기록", "업무 처리가 롤백되면 이벤트도 함께 사라지고, 커밋되면 반드시 발행됩니다."],
+    ["여러 발행기도 안전", "FOR UPDATE SKIP LOCKED로 조회해 발행기를 여러 개 띄워도 같은 이벤트를 나눠 처리합니다."],
+    ["최소 한 번 전달", "전송 후 기록 전에 장애가 나면 중복 전송될 수 있으므로 구독자는 eventId로 중복을 거릅니다."],
+    ["순서 보장 단위", "같은 LOT·작업지시(aggregate_id)의 이벤트는 발생 순서대로 전달합니다."],
+    ["실패 관리", "재시도 한도를 넘긴 이벤트는 실패 목록에 남기고 운영자에게 알립니다. 생산 처리는 계속됩니다."],
+  ], { title: "구현 주석" });
+  s.addNotes("Outbox 패턴을 쓰는 이유는 'DB에는 실적이 저장됐는데 ERP 전송 이벤트는 사라지는' 상황과 'ERP가 멈춰서 현장 실적 등록이 막히는' 상황을 동시에 막기 위해서입니다.\n초기에는 별도 메시지 브로커 없이 애플리케이션 내부 버스와 폴링 발행기로 시작하고, 이벤트 양이 늘거나 외부 시스템 구독이 많아지면 Kafka·RabbitMQ 같은 브로커로 바꿉니다. 발행기 인터페이스만 맞추면 업무 코드는 바뀌지 않습니다.\n발행이 끝난 outbox 행은 보관 기간(예: 30일) 후 별도 보관 테이블로 옮기거나 삭제합니다.");
 }
 
 (async () => {
