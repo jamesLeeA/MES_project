@@ -1,0 +1,3906 @@
+{
+ "version": "1.0",
+ "modules": [
+  {
+   "key": "SYS",
+   "name": "시스템 관리",
+   "kind": "필수",
+   "stage": 1,
+   "desc": "사용자·권한·코드·메뉴·로그·설정·연동. 항상 켜짐"
+  },
+  {
+   "key": "SAS",
+   "name": "SaaS 운영",
+   "kind": "플랫폼 전용",
+   "stage": 1,
+   "desc": "고객사에는 노출하지 않는 운영 메뉴"
+  },
+  {
+   "key": "MES_MD",
+   "name": "기준정보",
+   "kind": "필수",
+   "stage": 1,
+   "desc": "품목·BOM·공정·설비·창고·단위·거래처"
+  },
+  {
+   "key": "MES_WO",
+   "name": "생산계획·작업지시",
+   "kind": "필수",
+   "stage": 1,
+   "desc": "작업지시, 자재 요청, 현장 작업 목록"
+  },
+  {
+   "key": "MES_PRD",
+   "name": "생산실적",
+   "kind": "필수",
+   "stage": 1,
+   "desc": "작업 시작·투입·실적·취소"
+  },
+  {
+   "key": "MES_INV",
+   "name": "자재·재고·출하",
+   "kind": "필수",
+   "stage": 1,
+   "desc": "입고·이동·불출·조정·출하"
+  },
+  {
+   "key": "MES_LOT",
+   "name": "LOT·추적",
+   "kind": "필수",
+   "stage": 1,
+   "desc": "LOT 조회·추적·보류·라벨"
+  },
+  {
+   "key": "MES_QC",
+   "name": "품질검사",
+   "kind": "선택",
+   "stage": 1,
+   "desc": "검사 의뢰·판정·불합격 처리. 검사를 하지 않는 고객사는 끔"
+  },
+  {
+   "key": "MES_EQP",
+   "name": "설비 현황",
+   "kind": "선택",
+   "stage": 1,
+   "desc": "설비별 현재 작업·상태"
+  },
+  {
+   "key": "EXT_PLAN",
+   "name": "생산계획·순서 조정",
+   "kind": "선택",
+   "stage": 2,
+   "desc": ""
+  },
+  {
+   "key": "EXT_DASH",
+   "name": "대시보드·전광판·KPI",
+   "kind": "선택",
+   "stage": 2,
+   "desc": "작업일보 포함"
+  },
+  {
+   "key": "EXT_OEE",
+   "name": "비가동·OEE",
+   "kind": "선택",
+   "stage": 2,
+   "desc": ""
+  },
+  {
+   "key": "EXT_PM",
+   "name": "설비 보전",
+   "kind": "선택",
+   "stage": 2,
+   "desc": "고장·예방보전(2차), 예지보전(3차)"
+  },
+  {
+   "key": "EXT_SPC",
+   "name": "SPC·이상 알람",
+   "kind": "선택",
+   "stage": 2,
+   "desc": ""
+  },
+  {
+   "key": "EXT_CERT",
+   "name": "검사성적서",
+   "kind": "선택",
+   "stage": 2,
+   "desc": ""
+  },
+  {
+   "key": "EXT_STOCK",
+   "name": "재고 실사·안전재고",
+   "kind": "선택",
+   "stage": 2,
+   "desc": ""
+  },
+  {
+   "key": "EXT_OUTSRC",
+   "name": "외주 가공",
+   "kind": "선택",
+   "stage": 2,
+   "desc": ""
+  },
+  {
+   "key": "EXT_BOX",
+   "name": "박스·팔레트 번호·리콜",
+   "kind": "선택",
+   "stage": 2,
+   "desc": ""
+  },
+  {
+   "key": "EXT_APS",
+   "name": "자동 스케줄링(APS)",
+   "kind": "선택",
+   "stage": 3,
+   "desc": ""
+  },
+  {
+   "key": "EXT_PLC",
+   "name": "설비(PLC) 연동",
+   "kind": "선택",
+   "stage": 3,
+   "desc": ""
+  },
+  {
+   "key": "EXT_MOLD",
+   "name": "금형·치공구",
+   "kind": "선택",
+   "stage": 3,
+   "desc": ""
+  },
+  {
+   "key": "EXT_AI",
+   "name": "AI 분석·사용자 정의 리포트",
+   "kind": "선택",
+   "stage": 3,
+   "desc": ""
+  }
+ ],
+ "roles": [
+  {
+   "code": "SYS_ADMIN",
+   "name": "시스템 관리자",
+   "note": "03 §4.15 기존"
+  },
+  {
+   "code": "TENANT_ADMIN",
+   "name": "고객사 관리자",
+   "note": "기존"
+  },
+  {
+   "code": "MASTER_MGR",
+   "name": "기준정보 담당",
+   "note": "기존"
+  },
+  {
+   "code": "PLANNER",
+   "name": "생산관리",
+   "note": "기존"
+  },
+  {
+   "code": "WAREHOUSE",
+   "name": "자재·창고",
+   "note": "기존"
+  },
+  {
+   "code": "OPERATOR",
+   "name": "작업자",
+   "note": "기존"
+  },
+  {
+   "code": "LEADER",
+   "name": "반장·조장",
+   "note": "기존"
+  },
+  {
+   "code": "QC",
+   "name": "품질",
+   "note": "기존"
+  },
+  {
+   "code": "QC_MGR",
+   "name": "품질 관리자",
+   "note": "기존"
+  },
+  {
+   "code": "VIEWER",
+   "name": "조회",
+   "note": "기존"
+  },
+  {
+   "code": "SAAS_OPS",
+   "name": "SaaS 운영 담당",
+   "note": "신규 제안: 고객사 운영·DB·백업"
+  },
+  {
+   "code": "SAAS_BILLING",
+   "name": "SaaS 계약·정산 담당",
+   "note": "신규 제안: 플랜·계약·청구"
+  }
+ ],
+ "menus": [
+  {
+   "id": "SYS",
+   "level": 1,
+   "parent": null,
+   "name": "시스템 관리",
+   "en": "System Administration",
+   "scope": "플랫폼·고객사",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "desc": "백본(공통 기반)을 관리한다. 사용자·권한·기준코드·메뉴·로그·설정·연동. 플랫폼 관리자는 전체, 고객사 관리자는 자기 고객사 범위."
+  },
+  {
+   "id": "SYS-01",
+   "level": 2,
+   "parent": "SYS",
+   "name": "사용자 관리",
+   "en": "User Management",
+   "module": "SYS",
+   "desc": ""
+  },
+  {
+   "id": "SYS-01-01",
+   "level": 3,
+   "parent": "SYS-01",
+   "name": "사용자 목록·등록·수정",
+   "en": "Users",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F02"
+   ],
+   "screen": "W-PLT-03",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "계정 잠금 해제·비밀번호 초기화 포함"
+  },
+  {
+   "id": "SYS-01-02",
+   "level": 3,
+   "parent": "SYS-01",
+   "name": "사용자별 공장 접근·언어",
+   "en": "User Site Access & Language",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F02",
+    "PLT-F03"
+   ],
+   "screen": "W-PLT-03",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "사용자 화면의 탭"
+  },
+  {
+   "id": "SYS-01-03",
+   "level": 3,
+   "parent": "SYS-01",
+   "name": "비밀번호·접속 정책",
+   "en": "Password & Login Policy",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F06"
+   ],
+   "screen": "W-PLT-07",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "설정 화면의 plt.* 항목"
+  },
+  {
+   "id": "SYS-02",
+   "level": 2,
+   "parent": "SYS",
+   "name": "권한 관리",
+   "en": "Permission Management",
+   "module": "SYS",
+   "desc": ""
+  },
+  {
+   "id": "SYS-02-01",
+   "level": 3,
+   "parent": "SYS-02",
+   "name": "역할 관리",
+   "en": "Roles",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F02"
+   ],
+   "screen": "W-PLT-04",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-02-02",
+   "level": 3,
+   "parent": "SYS-02",
+   "name": "권한 코드",
+   "en": "Permission Codes",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F02"
+   ],
+   "screen": "W-PLT-04",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN"
+   ],
+   "status": "기존",
+   "note": "역할·권한 화면의 탭"
+  },
+  {
+   "id": "SYS-02-03",
+   "level": 3,
+   "parent": "SYS-02",
+   "name": "역할별 메뉴 권한",
+   "en": "Role-Menu Mapping",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F11"
+   ],
+   "screen": "W-PLT-12",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "신규",
+   "note": "메뉴 관리 신규 기능(PLT-F11)"
+  },
+  {
+   "id": "SYS-02-04",
+   "level": 3,
+   "parent": "SYS-02",
+   "name": "사용자별 역할 부여",
+   "en": "User Roles",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F02"
+   ],
+   "screen": "W-PLT-03",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "사용자 화면의 탭"
+  },
+  {
+   "id": "SYS-03",
+   "level": 2,
+   "parent": "SYS",
+   "name": "시스템 기준코드 관리",
+   "en": "Common Code Management",
+   "module": "SYS",
+   "desc": ""
+  },
+  {
+   "id": "SYS-03-01",
+   "level": 3,
+   "parent": "SYS-03",
+   "name": "공통코드 그룹·값",
+   "en": "Common Codes",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F04"
+   ],
+   "screen": "W-PLT-05",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-03-02",
+   "level": 3,
+   "parent": "SYS-03",
+   "name": "다국어 텍스트(데이터 번역)",
+   "en": "Data Translations",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F05"
+   ],
+   "screen": "W-PLT-06",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-03-03",
+   "level": 3,
+   "parent": "SYS-03",
+   "name": "다국어 문구(화면 문구)",
+   "en": "UI Message Overrides",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F05"
+   ],
+   "screen": "W-PLT-06",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "다국어 화면의 탭, 고객사별 문구 덮어쓰기"
+  },
+  {
+   "id": "SYS-03-04",
+   "level": 3,
+   "parent": "SYS-03",
+   "name": "지원 언어 관리",
+   "en": "Supported Languages",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F05",
+    "PLT-F06"
+   ],
+   "screen": "W-PLT-13",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SYS-03-05",
+   "level": 3,
+   "parent": "SYS-03",
+   "name": "채번 규칙",
+   "en": "Numbering Rules",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F07"
+   ],
+   "screen": "W-PLT-08",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-04",
+   "level": 2,
+   "parent": "SYS",
+   "name": "메뉴 관리",
+   "en": "Menu Management",
+   "module": "SYS",
+   "desc": "메뉴 마스터가 이 문서의 menu.json과 같은 구조를 DB에서 관리한다."
+  },
+  {
+   "id": "SYS-04-01",
+   "level": 3,
+   "parent": "SYS-04",
+   "name": "메뉴 트리 관리",
+   "en": "Menu Tree",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F11"
+   ],
+   "screen": "W-PLT-14",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SYS-04-02",
+   "level": 3,
+   "parent": "SYS-04",
+   "name": "메뉴 다국어명",
+   "en": "Menu Names (i18n)",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F11",
+    "PLT-F05"
+   ],
+   "screen": "W-PLT-15",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SYS-04-03",
+   "level": 3,
+   "parent": "SYS-04",
+   "name": "메뉴·기능 모듈 매핑",
+   "en": "Menu-Module Mapping",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F11"
+   ],
+   "screen": "W-PLT-16",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN"
+   ],
+   "status": "신규",
+   "note": "고객사별 기능 설정(SAS-02)과 연결: 비활성 모듈의 메뉴는 숨김"
+  },
+  {
+   "id": "SYS-04-04",
+   "level": 3,
+   "parent": "SYS-04",
+   "name": "역할별 메뉴 미리보기",
+   "en": "Menu Preview",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F11"
+   ],
+   "screen": "W-PLT-17",
+   "stage": 2,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "SYS-05",
+   "level": 2,
+   "parent": "SYS",
+   "name": "로그 관리",
+   "en": "Log Management",
+   "module": "SYS",
+   "desc": ""
+  },
+  {
+   "id": "SYS-05-01",
+   "level": 3,
+   "parent": "SYS-05",
+   "name": "감사로그(변경 이력)",
+   "en": "Audit Log",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F08"
+   ],
+   "screen": "W-PLT-09",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-05-02",
+   "level": 3,
+   "parent": "SYS-05",
+   "name": "로그인·접속 로그",
+   "en": "Login & Access Log",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F03",
+    "PLT-F12"
+   ],
+   "screen": "W-PLT-18",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SYS-05-03",
+   "level": 3,
+   "parent": "SYS-05",
+   "name": "API 호출 로그",
+   "en": "API Call Log",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F12",
+    "IF-F06"
+   ],
+   "screen": "W-PLT-19",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SYS-05-04",
+   "level": 3,
+   "parent": "SYS-05",
+   "name": "이벤트 전달 모니터",
+   "en": "Event Delivery Monitor",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F09"
+   ],
+   "screen": "W-PLT-10",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-05-05",
+   "level": 3,
+   "parent": "SYS-05",
+   "name": "연동 작업 이력",
+   "en": "Interface Job History",
+   "ch": "W",
+   "part": "IF",
+   "fn": [
+    "IF-F01",
+    "IF-F03",
+    "IF-F04"
+   ],
+   "screen": "W-IF-02",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-05-06",
+   "level": 3,
+   "parent": "SYS-05",
+   "name": "오류 로그",
+   "en": "Error Log",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F12"
+   ],
+   "screen": "W-PLT-20",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SYS-06",
+   "level": 2,
+   "parent": "SYS",
+   "name": "시스템 설정",
+   "en": "System Settings",
+   "module": "SYS",
+   "desc": ""
+  },
+  {
+   "id": "SYS-06-01",
+   "level": 3,
+   "parent": "SYS-06",
+   "name": "설정 관리",
+   "en": "Settings",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F06"
+   ],
+   "screen": "W-PLT-07",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "시스템·고객사·공장·품목-공장 단계"
+  },
+  {
+   "id": "SYS-06-02",
+   "level": 3,
+   "parent": "SYS-06",
+   "name": "공장(사이트) 관리",
+   "en": "Sites",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F01"
+   ],
+   "screen": "W-PLT-02",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "공장 수 한도(SAS-05)를 넘으면 등록 거부"
+  },
+  {
+   "id": "SYS-07",
+   "level": 2,
+   "parent": "SYS",
+   "name": "연동·출력 관리",
+   "en": "Integration & Output",
+   "module": "SYS",
+   "desc": ""
+  },
+  {
+   "id": "SYS-07-01",
+   "level": 3,
+   "parent": "SYS-07",
+   "name": "엑셀 업로드",
+   "en": "Excel Import",
+   "ch": "W",
+   "part": "IF",
+   "fn": [
+    "IF-F01"
+   ],
+   "screen": "W-IF-01",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN",
+    "MASTER_MGR",
+    "PLANNER",
+    "WAREHOUSE"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-07-02",
+   "level": 3,
+   "parent": "SYS-07",
+   "name": "ERP 수신",
+   "en": "ERP Inbound",
+   "ch": "W",
+   "part": "IF",
+   "fn": [
+    "IF-F03"
+   ],
+   "screen": "W-IF-03",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-07-03",
+   "level": 3,
+   "parent": "SYS-07",
+   "name": "ERP 송신 현황",
+   "en": "ERP Outbound",
+   "ch": "W",
+   "part": "IF",
+   "fn": [
+    "IF-F04"
+   ],
+   "screen": "W-IF-04",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-07-04",
+   "level": 3,
+   "parent": "SYS-07",
+   "name": "라벨 템플릿·프린터",
+   "en": "Label Templates & Printers",
+   "ch": "W",
+   "part": "IF",
+   "fn": [
+    "IF-F05"
+   ],
+   "screen": "W-IF-05",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN",
+    "MASTER_MGR"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-07-05",
+   "level": 3,
+   "parent": "SYS-07",
+   "name": "외부 API 키",
+   "en": "API Keys",
+   "ch": "W",
+   "part": "IF",
+   "fn": [
+    "IF-F06"
+   ],
+   "screen": "W-IF-06",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "SYS_ADMIN",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SYS-07-06",
+   "level": 3,
+   "parent": "SYS-07",
+   "name": "라벨 출력(현장)",
+   "en": "Label Print (Shop floor)",
+   "ch": "T",
+   "part": "IF",
+   "fn": [
+    "IF-F05"
+   ],
+   "screen": "T-IF-01",
+   "stage": 1,
+   "module": "SYS",
+   "roles": [
+    "WAREHOUSE",
+    "OPERATOR",
+    "LEADER",
+    "QC"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "SAS",
+   "level": 1,
+   "parent": null,
+   "name": "SaaS 운영",
+   "en": "SaaS Operations",
+   "scope": "플랫폼 운영자 전용",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS",
+    "SAAS_BILLING"
+   ],
+   "desc": "고객사(테넌트)를 운영하는 메뉴. 고객사 관리자에게는 보이지 않는다. 신규 파트(SAS)로 설계가 필요하다."
+  },
+  {
+   "id": "SAS-01",
+   "level": 2,
+   "parent": "SAS",
+   "name": "고객사 관리",
+   "en": "Tenant Management",
+   "module": "SAS",
+   "desc": ""
+  },
+  {
+   "id": "SAS-01-01",
+   "level": 3,
+   "parent": "SAS-01",
+   "name": "고객사 목록·등록",
+   "en": "Tenants",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [
+    "PLT-F01",
+    "SAS-F01"
+   ],
+   "screen": "W-PLT-01",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "기존",
+   "note": "기존 테넌트 관리 화면을 확장"
+  },
+  {
+   "id": "SAS-01-02",
+   "level": 3,
+   "parent": "SAS-01",
+   "name": "고객사 상태 관리(활성·중지·해지)",
+   "en": "Tenant Lifecycle",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F01"
+   ],
+   "screen": "W-SAS-01",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-01-03",
+   "level": 3,
+   "parent": "SAS-01",
+   "name": "고객사 초기 세팅(프로비저닝)",
+   "en": "Provisioning",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F01",
+    "SAS-F03"
+   ],
+   "screen": "W-SAS-02",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": "DB 생성·스키마·기준 데이터 시드·업종 프로파일"
+  },
+  {
+   "id": "SAS-01-04",
+   "level": 3,
+   "parent": "SAS-01",
+   "name": "고객사 관리자 계정 발급",
+   "en": "Tenant Admin Account",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F01"
+   ],
+   "screen": "W-SAS-03",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-02",
+   "level": 2,
+   "parent": "SAS",
+   "name": "고객사별 기능 설정",
+   "en": "Tenant Feature Settings",
+   "module": "SAS",
+   "desc": ""
+  },
+  {
+   "id": "SAS-02-01",
+   "level": 3,
+   "parent": "SAS-02",
+   "name": "기능 모듈 활성화",
+   "en": "Module Activation",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F02"
+   ],
+   "screen": "W-SAS-04",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": "모듈 키(§4) 단위. 메뉴 표시와 API 접근을 함께 제어"
+  },
+  {
+   "id": "SAS-02-02",
+   "level": 3,
+   "parent": "SAS-02",
+   "name": "고객사별 설정값",
+   "en": "Tenant Configuration",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F02",
+    "PLT-F06"
+   ],
+   "screen": "W-SAS-05",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": "TENANT 범위 설정 일괄 관리"
+  },
+  {
+   "id": "SAS-02-03",
+   "level": 3,
+   "parent": "SAS-02",
+   "name": "언어·시간대·기본 설정",
+   "en": "Locale Settings",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F02",
+    "PLT-F05"
+   ],
+   "screen": "W-SAS-06",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-02-04",
+   "level": 3,
+   "parent": "SAS-02",
+   "name": "업종 프로파일 적용",
+   "en": "Industry Profile",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F02"
+   ],
+   "screen": "W-SAS-07",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": "자동차부품·원단·정유 등 단위·환산 기본값 시드"
+  },
+  {
+   "id": "SAS-02-05",
+   "level": 3,
+   "parent": "SAS-02",
+   "name": "화면·필드 표시 설정",
+   "en": "Field Visibility",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F02"
+   ],
+   "screen": "W-SAS-08",
+   "stage": 2,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "SAS-03",
+   "level": 2,
+   "parent": "SAS",
+   "name": "고객사별 DB 연결",
+   "en": "Tenant DB Connection",
+   "module": "SAS",
+   "desc": ""
+  },
+  {
+   "id": "SAS-03-01",
+   "level": 3,
+   "parent": "SAS-03",
+   "name": "DB 접속 정보 관리",
+   "en": "DB Connections",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F03"
+   ],
+   "screen": "W-SAS-09",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN"
+   ],
+   "status": "신규",
+   "note": "접속 정보는 암호화 저장, 연결 테스트"
+  },
+  {
+   "id": "SAS-03-02",
+   "level": 3,
+   "parent": "SAS-03",
+   "name": "데이터 배치 방식(공유·전용 DB)",
+   "en": "Isolation Mode",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F03"
+   ],
+   "screen": "W-SAS-10",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN"
+   ],
+   "status": "신규",
+   "note": "멀티테넌시 방식 결정(D-ARC-01) 필요"
+  },
+  {
+   "id": "SAS-03-03",
+   "level": 3,
+   "parent": "SAS-03",
+   "name": "스키마 버전·마이그레이션",
+   "en": "Schema Versions",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F03"
+   ],
+   "screen": "W-SAS-11",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-03-04",
+   "level": 3,
+   "parent": "SAS-03",
+   "name": "DB 상태 점검",
+   "en": "DB Health",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F03"
+   ],
+   "screen": "W-SAS-12",
+   "stage": 2,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "SAS-04",
+   "level": 2,
+   "parent": "SAS",
+   "name": "고객사별 백업·복구",
+   "en": "Backup & Restore",
+   "module": "SAS",
+   "desc": ""
+  },
+  {
+   "id": "SAS-04-01",
+   "level": 3,
+   "parent": "SAS-04",
+   "name": "백업 정책",
+   "en": "Backup Policy",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F04"
+   ],
+   "screen": "W-SAS-13",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-04-02",
+   "level": 3,
+   "parent": "SAS-04",
+   "name": "백업 실행·이력",
+   "en": "Backup Jobs",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F04"
+   ],
+   "screen": "W-SAS-14",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-04-03",
+   "level": 3,
+   "parent": "SAS-04",
+   "name": "복구 요청·실행",
+   "en": "Restore",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F04"
+   ],
+   "screen": "W-SAS-15",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN"
+   ],
+   "status": "신규",
+   "note": "2인 승인, 감사로그 필수"
+  },
+  {
+   "id": "SAS-04-04",
+   "level": 3,
+   "parent": "SAS-04",
+   "name": "복구 이력",
+   "en": "Restore History",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F04"
+   ],
+   "screen": "W-SAS-16",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-05",
+   "level": 2,
+   "parent": "SAS",
+   "name": "이용 한도 관리",
+   "en": "Usage Limits",
+   "module": "SAS",
+   "desc": ""
+  },
+  {
+   "id": "SAS-05-01",
+   "level": 3,
+   "parent": "SAS-05",
+   "name": "사용자·공장 수 제한",
+   "en": "User & Site Limits",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F05"
+   ],
+   "screen": "W-SAS-17",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-05-02",
+   "level": 3,
+   "parent": "SAS-05",
+   "name": "사용 현황",
+   "en": "Usage Status",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F05"
+   ],
+   "screen": "W-SAS-18",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "신규",
+   "note": "사용자·공장 수, 저장 용량, API 호출량"
+  },
+  {
+   "id": "SAS-05-03",
+   "level": 3,
+   "parent": "SAS-05",
+   "name": "한도 초과 알림·조치",
+   "en": "Limit Alerts",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F05"
+   ],
+   "screen": "W-SAS-19",
+   "stage": 2,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "SAS-06",
+   "level": 2,
+   "parent": "SAS",
+   "name": "구독·계약 관리",
+   "en": "Subscription & Contracts",
+   "module": "SAS",
+   "desc": ""
+  },
+  {
+   "id": "SAS-06-01",
+   "level": 3,
+   "parent": "SAS-06",
+   "name": "요금제(플랜) 관리",
+   "en": "Plans",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F06"
+   ],
+   "screen": "W-SAS-20",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_BILLING"
+   ],
+   "status": "신규",
+   "note": "플랜별 포함 모듈·한도"
+  },
+  {
+   "id": "SAS-06-02",
+   "level": 3,
+   "parent": "SAS-06",
+   "name": "계약 관리",
+   "en": "Contracts",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F06"
+   ],
+   "screen": "W-SAS-21",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_BILLING"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-06-03",
+   "level": 3,
+   "parent": "SAS-06",
+   "name": "구독 상태·이력",
+   "en": "Subscriptions",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F06"
+   ],
+   "screen": "W-SAS-22",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_BILLING"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-06-04",
+   "level": 3,
+   "parent": "SAS-06",
+   "name": "갱신·만료 알림",
+   "en": "Renewal Alerts",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F06"
+   ],
+   "screen": "W-SAS-23",
+   "stage": 1,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_BILLING"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "SAS-06-05",
+   "level": 3,
+   "parent": "SAS-06",
+   "name": "청구·정산",
+   "en": "Billing",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F06"
+   ],
+   "screen": "W-SAS-24",
+   "stage": 2,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_BILLING"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "SAS-07",
+   "level": 2,
+   "parent": "SAS",
+   "name": "운영 현황",
+   "en": "Operations Overview",
+   "module": "SAS",
+   "desc": "필요 시 추가하는 메뉴(제안)"
+  },
+  {
+   "id": "SAS-07-01",
+   "level": 3,
+   "parent": "SAS-07",
+   "name": "고객사별 서비스 현황",
+   "en": "Tenant Service Status",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F07"
+   ],
+   "screen": "W-SAS-25",
+   "stage": 2,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "SAS-07-02",
+   "level": 3,
+   "parent": "SAS-07",
+   "name": "공지사항",
+   "en": "Notices",
+   "ch": "W",
+   "part": "SAS",
+   "fn": [
+    "SAS-F07"
+   ],
+   "screen": "W-SAS-26",
+   "stage": 2,
+   "module": "SAS",
+   "roles": [
+    "SYS_ADMIN",
+    "SAAS_OPS"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES",
+   "level": 1,
+   "parent": null,
+   "name": "MES 업무",
+   "en": "MES Operations",
+   "scope": "고객사 사용자(공장 선택)",
+   "roles": [
+    "TENANT_ADMIN",
+    "MASTER_MGR",
+    "PLANNER",
+    "WAREHOUSE",
+    "OPERATOR",
+    "LEADER",
+    "QC",
+    "QC_MGR",
+    "VIEWER"
+   ],
+   "desc": "공장 업무 메뉴. 로그인 후 공장을 선택하고, 고객사에 켜진 기능 모듈과 사용자 역할에 따라 보인다."
+  },
+  {
+   "id": "MES-01",
+   "level": 2,
+   "parent": "MES",
+   "name": "자재 관리 (원자재·반제품)",
+   "en": "Material Management",
+   "module": "MES_MD",
+   "desc": ""
+  },
+  {
+   "id": "MES-01-01",
+   "level": 3,
+   "parent": "MES-01",
+   "name": "원자재 관리",
+   "en": "Raw Materials",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F01"
+   ],
+   "screen": "W-MD-01",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": "품목 화면, 품목 구분=RM 필터"
+  },
+  {
+   "id": "MES-01-02",
+   "level": 3,
+   "parent": "MES-01",
+   "name": "반제품 관리",
+   "en": "Semi-finished Goods",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F01"
+   ],
+   "screen": "W-MD-01",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": "품목 구분=SF 필터"
+  },
+  {
+   "id": "MES-01-03",
+   "level": 3,
+   "parent": "MES-01",
+   "name": "자재 기본 설정(LOT·검사·투입)",
+   "en": "Material Policy",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F02"
+   ],
+   "screen": "W-MD-02",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-01-04",
+   "level": 3,
+   "parent": "MES-01",
+   "name": "자재 단위·환산",
+   "en": "Material Units",
+   "ch": "W",
+   "part": "UOM",
+   "fn": [
+    "UOM-F02"
+   ],
+   "screen": "W-UOM-02",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-01-05",
+   "level": 3,
+   "parent": "MES-01",
+   "name": "공급사 관리",
+   "en": "Suppliers",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F11"
+   ],
+   "screen": "W-MD-10",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "거래처 구분=공급사 필터"
+  },
+  {
+   "id": "MES-02",
+   "level": 2,
+   "parent": "MES",
+   "name": "제품 관리",
+   "en": "Product Management",
+   "module": "MES_MD",
+   "desc": ""
+  },
+  {
+   "id": "MES-02-01",
+   "level": 3,
+   "parent": "MES-02",
+   "name": "제품(완제품) 관리",
+   "en": "Products",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F01"
+   ],
+   "screen": "W-MD-01",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": "품목 구분=FG 필터"
+  },
+  {
+   "id": "MES-02-02",
+   "level": 3,
+   "parent": "MES-02",
+   "name": "제품 기본 설정",
+   "en": "Product Policy",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F02"
+   ],
+   "screen": "W-MD-02",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-02-03",
+   "level": 3,
+   "parent": "MES-02",
+   "name": "제품 포장·출하 단위",
+   "en": "Packaging Units",
+   "ch": "W",
+   "part": "UOM",
+   "fn": [
+    "UOM-F02"
+   ],
+   "screen": "W-UOM-02",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-02-04",
+   "level": 3,
+   "parent": "MES-02",
+   "name": "고객 관리",
+   "en": "Customers",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F11"
+   ],
+   "screen": "W-MD-10",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "거래처 구분=고객 필터"
+  },
+  {
+   "id": "MES-03",
+   "level": 2,
+   "parent": "MES",
+   "name": "BOM 관리",
+   "en": "BOM Management",
+   "module": "MES_MD",
+   "desc": ""
+  },
+  {
+   "id": "MES-03-01",
+   "level": 3,
+   "parent": "MES-03",
+   "name": "BOM 목록·등록",
+   "en": "BOM",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F03"
+   ],
+   "screen": "W-MD-03",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-03-02",
+   "level": 3,
+   "parent": "MES-03",
+   "name": "BOM 버전·승인",
+   "en": "BOM Versions & Approval",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F03"
+   ],
+   "screen": "W-MD-03",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "BOM 화면의 탭"
+  },
+  {
+   "id": "MES-03-03",
+   "level": 3,
+   "parent": "MES-03",
+   "name": "BOM 전개·역전개 조회",
+   "en": "BOM Explosion / Where-used",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F03"
+   ],
+   "screen": "W-MD-13",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "PLANNER",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "MES-03-04",
+   "level": 3,
+   "parent": "MES-03",
+   "name": "소요량 계산 시뮬레이션",
+   "en": "Requirement Simulation",
+   "ch": "W",
+   "part": "UOM",
+   "fn": [
+    "UOM-F06"
+   ],
+   "screen": "W-UOM-05",
+   "stage": 2,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "PLANNER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-04",
+   "level": 2,
+   "parent": "MES",
+   "name": "설비 및 설비그룹 관리",
+   "en": "Equipment & Equipment Groups",
+   "module": "MES_MD",
+   "desc": ""
+  },
+  {
+   "id": "MES-04-01",
+   "level": 3,
+   "parent": "MES-04",
+   "name": "설비 관리",
+   "en": "Equipment",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F07"
+   ],
+   "screen": "W-MD-06",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": "공장 구조·설비 화면"
+  },
+  {
+   "id": "MES-04-02",
+   "level": 3,
+   "parent": "MES-04",
+   "name": "설비그룹 관리",
+   "en": "Equipment Groups",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F07"
+   ],
+   "screen": "W-MD-14",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "신규",
+   "note": "MD에 설비그룹(equipment_group) 테이블 추가 필요 — 현재 명세는 설비→라인 계층만 있음"
+  },
+  {
+   "id": "MES-04-03",
+   "level": 3,
+   "parent": "MES-04",
+   "name": "설비-공정 연결",
+   "en": "Equipment-Operation Link",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F05",
+    "MD-F07"
+   ],
+   "screen": "W-MD-05",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "라우팅 화면의 허용 설비 탭"
+  },
+  {
+   "id": "MES-05",
+   "level": 2,
+   "parent": "MES",
+   "name": "공정 및 작업장 관리",
+   "en": "Operations & Work Centers",
+   "module": "MES_MD",
+   "desc": ""
+  },
+  {
+   "id": "MES-05-01",
+   "level": 3,
+   "parent": "MES-05",
+   "name": "공정 관리",
+   "en": "Operations",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F04"
+   ],
+   "screen": "W-MD-04",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-05-02",
+   "level": 3,
+   "parent": "MES-05",
+   "name": "라우팅 관리",
+   "en": "Routings",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F05"
+   ],
+   "screen": "W-MD-05",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": "버전·승인 포함"
+  },
+  {
+   "id": "MES-05-03",
+   "level": 3,
+   "parent": "MES-05",
+   "name": "작업장·라인 관리",
+   "en": "Work Centers & Lines",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F06"
+   ],
+   "screen": "W-MD-06",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-05-04",
+   "level": 3,
+   "parent": "MES-05",
+   "name": "작업자·근무조 관리",
+   "en": "Workers & Shifts",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F09"
+   ],
+   "screen": "W-MD-08",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-06",
+   "level": 2,
+   "parent": "MES",
+   "name": "생산계획 및 작업지시",
+   "en": "Planning & Work Orders",
+   "module": "MES_WO",
+   "desc": ""
+  },
+  {
+   "id": "MES-06-01",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "작업지시 관리",
+   "en": "Work Orders",
+   "ch": "W",
+   "part": "WO",
+   "fn": [
+    "WO-F01",
+    "WO-F02",
+    "WO-F03",
+    "WO-F06",
+    "WO-F07"
+   ],
+   "screen": "W-WO-01",
+   "stage": 1,
+   "module": "MES_WO",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-06-02",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "작업지시 상세·출력",
+   "en": "Work Order Detail",
+   "ch": "W",
+   "part": "WO",
+   "fn": [
+    "WO-F03",
+    "WO-F08"
+   ],
+   "screen": "W-WO-02",
+   "stage": 1,
+   "module": "MES_WO",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": "작업지시서·런카드 출력 버튼 포함"
+  },
+  {
+   "id": "MES-06-03",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "작업지시 엑셀 업로드",
+   "en": "Work Order Import",
+   "ch": "W",
+   "part": "WO",
+   "fn": [
+    "WO-F01",
+    "IF-F01"
+   ],
+   "screen": "W-WO-03",
+   "stage": 1,
+   "module": "MES_WO",
+   "roles": [
+    "PLANNER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-06-04",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "작업 배정 보드",
+   "en": "Assignment Board",
+   "ch": "W",
+   "part": "WO",
+   "fn": [
+    "WO-F04"
+   ],
+   "screen": "W-WO-05",
+   "stage": 1,
+   "module": "MES_WO",
+   "roles": [
+    "PLANNER",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-06-05",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "자재 요청",
+   "en": "Material Requests",
+   "ch": "W",
+   "part": "WO",
+   "fn": [
+    "WO-F05"
+   ],
+   "screen": "W-WO-04",
+   "stage": 1,
+   "module": "MES_WO",
+   "roles": [
+    "PLANNER",
+    "WAREHOUSE",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-06-06",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "현장 작업 목록",
+   "en": "Shop-floor Worklist",
+   "ch": "T",
+   "part": "WO",
+   "fn": [
+    "WO-F09"
+   ],
+   "screen": "T-WO-01",
+   "stage": 1,
+   "module": "MES_WO",
+   "roles": [
+    "OPERATOR",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-06-07",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "현장 작업지시 상세",
+   "en": "Shop-floor WO Detail",
+   "ch": "T",
+   "part": "WO",
+   "fn": [
+    "WO-F09"
+   ],
+   "screen": "T-WO-02",
+   "stage": 1,
+   "module": "MES_WO",
+   "roles": [
+    "OPERATOR",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-06-08",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "생산계획",
+   "en": "Production Plan",
+   "ch": "W",
+   "part": "WO",
+   "fn": [
+    "WO-F01"
+   ],
+   "screen": "W-WO-06",
+   "stage": 2,
+   "module": "EXT_PLAN",
+   "roles": [
+    "PLANNER",
+    "TENANT_ADMIN"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-06-09",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "작업 순서 조정",
+   "en": "Sequencing",
+   "ch": "W",
+   "part": "WO",
+   "fn": [
+    "WO-F04"
+   ],
+   "screen": "W-WO-07",
+   "stage": 2,
+   "module": "EXT_PLAN",
+   "roles": [
+    "PLANNER",
+    "LEADER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-06-10",
+   "level": 3,
+   "parent": "MES-06",
+   "name": "자동 스케줄링(APS)",
+   "en": "APS",
+   "ch": "W",
+   "part": "WO",
+   "fn": [],
+   "screen": "W-WO-08",
+   "stage": 3,
+   "module": "EXT_APS",
+   "roles": [
+    "PLANNER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-07",
+   "level": 2,
+   "parent": "MES",
+   "name": "생산실적 관리",
+   "en": "Production Results",
+   "module": "MES_PRD",
+   "desc": ""
+  },
+  {
+   "id": "MES-07-01",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "작업 시작",
+   "en": "Start Operation",
+   "ch": "T",
+   "part": "PRD",
+   "fn": [
+    "PRD-F02"
+   ],
+   "screen": "T-PRD-01",
+   "stage": 1,
+   "module": "MES_PRD",
+   "roles": [
+    "OPERATOR",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-07-02",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "자재 투입",
+   "en": "Material Consumption",
+   "ch": "T",
+   "part": "PRD",
+   "fn": [
+    "PRD-F03"
+   ],
+   "screen": "T-PRD-02",
+   "stage": 1,
+   "module": "MES_PRD",
+   "roles": [
+    "OPERATOR",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-07-03",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "실적 입력",
+   "en": "Report Output",
+   "ch": "T",
+   "part": "PRD",
+   "fn": [
+    "PRD-F04",
+    "PRD-F05"
+   ],
+   "screen": "T-PRD-03",
+   "stage": 1,
+   "module": "MES_PRD",
+   "roles": [
+    "OPERATOR",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-07-04",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "공정 LOT 생성",
+   "en": "WIP LOT Creation",
+   "ch": "T",
+   "part": "PRD",
+   "fn": [
+    "PRD-F01"
+   ],
+   "screen": "T-PRD-05",
+   "stage": 1,
+   "module": "MES_PRD",
+   "roles": [
+    "OPERATOR",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-07-05",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "실적 취소",
+   "en": "Cancel Report",
+   "ch": "T",
+   "part": "PRD",
+   "fn": [
+    "PRD-F06"
+   ],
+   "screen": "T-PRD-04",
+   "stage": 1,
+   "module": "MES_PRD",
+   "roles": [
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-07-06",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "작업 일시정지·재개",
+   "en": "Pause & Resume",
+   "ch": "T",
+   "part": "PRD",
+   "fn": [
+    "PRD-F07"
+   ],
+   "screen": "T-PRD-06",
+   "stage": 1,
+   "module": "MES_PRD",
+   "roles": [
+    "OPERATOR",
+    "LEADER"
+   ],
+   "status": "신규",
+   "note": ""
+  },
+  {
+   "id": "MES-07-07",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "공정 실적 조회",
+   "en": "Result Inquiry",
+   "ch": "W",
+   "part": "PRD",
+   "fn": [
+    "PRD-F04"
+   ],
+   "screen": "W-PRD-01",
+   "stage": 1,
+   "module": "MES_PRD",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "QC",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-07-08",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "자재 투입 이력",
+   "en": "Consumption History",
+   "ch": "W",
+   "part": "PRD",
+   "fn": [
+    "PRD-F03"
+   ],
+   "screen": "W-PRD-02",
+   "stage": 1,
+   "module": "MES_PRD",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "QC",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-07-09",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "불량 현황",
+   "en": "Defect Status",
+   "ch": "W",
+   "part": "PRD",
+   "fn": [
+    "PRD-F04"
+   ],
+   "screen": "W-PRD-03",
+   "stage": 1,
+   "module": "MES_PRD",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "QC",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-07-10",
+   "level": 3,
+   "parent": "MES-07",
+   "name": "작업일보",
+   "en": "Daily Work Report",
+   "ch": "W",
+   "part": "PRD",
+   "fn": [
+    "PRD-F04"
+   ],
+   "screen": "W-PRD-04",
+   "stage": 2,
+   "module": "EXT_DASH",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "VIEWER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-08",
+   "level": 2,
+   "parent": "MES",
+   "name": "품질검사 관리",
+   "en": "Quality Inspection",
+   "module": "MES_QC",
+   "desc": ""
+  },
+  {
+   "id": "MES-08-01",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "검사기준 관리",
+   "en": "Inspection Specs",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F12"
+   ],
+   "screen": "W-MD-11",
+   "stage": 1,
+   "module": "MES_QC",
+   "roles": [
+    "QC_MGR",
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": "버전·승인 포함"
+  },
+  {
+   "id": "MES-08-02",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "검사 의뢰 목록",
+   "en": "Inspection Requests",
+   "ch": "W",
+   "part": "QC",
+   "fn": [
+    "QC-F01"
+   ],
+   "screen": "W-QC-01",
+   "stage": 1,
+   "module": "MES_QC",
+   "roles": [
+    "QC",
+    "QC_MGR"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-08-03",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "검사 결과 입력·판정",
+   "en": "Result & Judgement",
+   "ch": "W",
+   "part": "QC",
+   "fn": [
+    "QC-F02",
+    "QC-F03"
+   ],
+   "screen": "W-QC-02",
+   "stage": 1,
+   "module": "MES_QC",
+   "roles": [
+    "QC",
+    "QC_MGR"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-08-04",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "검사 결과 입력(현장)",
+   "en": "Shop-floor Inspection",
+   "ch": "T",
+   "part": "QC",
+   "fn": [
+    "QC-F02"
+   ],
+   "screen": "T-QC-01",
+   "stage": 1,
+   "module": "MES_QC",
+   "roles": [
+    "QC",
+    "OPERATOR"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-08-05",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "LOT 스캔 검사 의뢰",
+   "en": "Scan Inspection Request",
+   "ch": "T",
+   "part": "QC",
+   "fn": [
+    "QC-F01"
+   ],
+   "screen": "T-QC-02",
+   "stage": 1,
+   "module": "MES_QC",
+   "roles": [
+    "QC",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-08-06",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "불합격 처리",
+   "en": "Disposition",
+   "ch": "W",
+   "part": "QC",
+   "fn": [
+    "QC-F04"
+   ],
+   "screen": "W-QC-03",
+   "stage": 1,
+   "module": "MES_QC",
+   "roles": [
+    "QC",
+    "QC_MGR"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-08-07",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "특채 승인함",
+   "en": "Concession Approval",
+   "ch": "W",
+   "part": "QC",
+   "fn": [
+    "QC-F05"
+   ],
+   "screen": "W-QC-04",
+   "stage": 1,
+   "module": "MES_QC",
+   "roles": [
+    "QC_MGR"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-08-08",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "불량 집계",
+   "en": "Defect Aggregation",
+   "ch": "W",
+   "part": "QC",
+   "fn": [
+    "QC-F06"
+   ],
+   "screen": "W-QC-05",
+   "stage": 1,
+   "module": "MES_QC",
+   "roles": [
+    "QC",
+    "QC_MGR",
+    "PLANNER",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-08-09",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "불량코드 관리",
+   "en": "Defect Codes",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F10"
+   ],
+   "screen": "W-MD-09",
+   "stage": 1,
+   "module": "MES_QC",
+   "roles": [
+    "QC_MGR",
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-08-10",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "SPC 관리도",
+   "en": "SPC Charts",
+   "ch": "W",
+   "part": "QC",
+   "fn": [],
+   "screen": "W-QC-06",
+   "stage": 2,
+   "module": "EXT_SPC",
+   "roles": [
+    "QC",
+    "QC_MGR"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-08-11",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "이상 알람",
+   "en": "Quality Alarms",
+   "ch": "W",
+   "part": "QC",
+   "fn": [],
+   "screen": "W-QC-07",
+   "stage": 2,
+   "module": "EXT_SPC",
+   "roles": [
+    "QC",
+    "QC_MGR",
+    "LEADER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-08-12",
+   "level": 3,
+   "parent": "MES-08",
+   "name": "검사성적서",
+   "en": "Inspection Certificates",
+   "ch": "W",
+   "part": "QC",
+   "fn": [],
+   "screen": "W-QC-08",
+   "stage": 2,
+   "module": "EXT_CERT",
+   "roles": [
+    "QC",
+    "QC_MGR"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-09",
+   "level": 2,
+   "parent": "MES",
+   "name": "LOT 및 추적 관리",
+   "en": "LOT & Traceability",
+   "module": "MES_LOT",
+   "desc": ""
+  },
+  {
+   "id": "MES-09-01",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "LOT 조회·상세",
+   "en": "LOT Inquiry",
+   "ch": "W",
+   "part": "LOT",
+   "fn": [
+    "LOT-F08"
+   ],
+   "screen": "W-LOT-01",
+   "stage": 1,
+   "module": "MES_LOT",
+   "roles": [
+    "WAREHOUSE",
+    "PLANNER",
+    "QC",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-09-02",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "LOT 추적(정·역방향)",
+   "en": "Traceability",
+   "ch": "W",
+   "part": "LOT",
+   "fn": [
+    "LOT-F07"
+   ],
+   "screen": "W-LOT-02",
+   "stage": 1,
+   "module": "MES_LOT",
+   "roles": [
+    "QC",
+    "QC_MGR",
+    "PLANNER",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-09-03",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "보류·해제 관리",
+   "en": "Hold & Release",
+   "ch": "W",
+   "part": "LOT",
+   "fn": [
+    "LOT-F04"
+   ],
+   "screen": "W-LOT-03",
+   "stage": 1,
+   "module": "MES_LOT",
+   "roles": [
+    "QC",
+    "QC_MGR"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-09-04",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "분할·병합",
+   "en": "Split & Merge",
+   "ch": "W",
+   "part": "LOT",
+   "fn": [
+    "LOT-F05",
+    "LOT-F06"
+   ],
+   "screen": "W-LOT-04",
+   "stage": 1,
+   "module": "MES_LOT",
+   "roles": [
+    "WAREHOUSE",
+    "QC"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-09-05",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "라벨 발행 이력·재발행",
+   "en": "Label History",
+   "ch": "W",
+   "part": "LOT",
+   "fn": [
+    "LOT-F02"
+   ],
+   "screen": "W-LOT-05",
+   "stage": 1,
+   "module": "MES_LOT",
+   "roles": [
+    "WAREHOUSE",
+    "QC",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-09-06",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "LOT 스캔 조회(현장)",
+   "en": "LOT Scan Inquiry",
+   "ch": "T",
+   "part": "LOT",
+   "fn": [
+    "LOT-F08"
+   ],
+   "screen": "T-LOT-01",
+   "stage": 1,
+   "module": "MES_LOT",
+   "roles": [
+    "WAREHOUSE",
+    "OPERATOR",
+    "LEADER",
+    "QC"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-09-07",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "라벨 재발행(현장)",
+   "en": "Label Reprint",
+   "ch": "T",
+   "part": "LOT",
+   "fn": [
+    "LOT-F02"
+   ],
+   "screen": "T-LOT-02",
+   "stage": 1,
+   "module": "MES_LOT",
+   "roles": [
+    "WAREHOUSE",
+    "OPERATOR",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-09-08",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "분할(현장)",
+   "en": "Split (Shop floor)",
+   "ch": "T",
+   "part": "LOT",
+   "fn": [
+    "LOT-F05"
+   ],
+   "screen": "T-LOT-03",
+   "stage": 1,
+   "module": "MES_LOT",
+   "roles": [
+    "WAREHOUSE",
+    "LEADER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-09-09",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "박스·팔레트 번호",
+   "en": "Box & Pallet Numbers",
+   "ch": "W",
+   "part": "LOT",
+   "fn": [
+    "LOT-F01"
+   ],
+   "screen": "W-LOT-06",
+   "stage": 2,
+   "module": "EXT_BOX",
+   "roles": [
+    "WAREHOUSE",
+    "QC"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-09-10",
+   "level": 3,
+   "parent": "MES-09",
+   "name": "리콜 보고서",
+   "en": "Recall Report",
+   "ch": "W",
+   "part": "LOT",
+   "fn": [
+    "LOT-F07"
+   ],
+   "screen": "W-LOT-07",
+   "stage": 2,
+   "module": "EXT_BOX",
+   "roles": [
+    "QC",
+    "QC_MGR"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-10",
+   "level": 2,
+   "parent": "MES",
+   "name": "자재 및 재고 관리",
+   "en": "Material & Inventory",
+   "module": "MES_INV",
+   "desc": ""
+  },
+  {
+   "id": "MES-10-01",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "입고 등록·조회",
+   "en": "Receipts",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F01"
+   ],
+   "screen": "W-INV-01",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-02",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "입고 스캔(현장)",
+   "en": "Receipt Scan",
+   "ch": "T",
+   "part": "INV",
+   "fn": [
+    "INV-F01"
+   ],
+   "screen": "T-INV-01",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-03",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "이동 스캔(현장)",
+   "en": "Move Scan",
+   "ch": "T",
+   "part": "INV",
+   "fn": [
+    "INV-F02"
+   ],
+   "screen": "T-INV-02",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-04",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "불출 스캔(현장)",
+   "en": "Issue Scan",
+   "ch": "T",
+   "part": "INV",
+   "fn": [
+    "INV-F03"
+   ],
+   "screen": "T-INV-03",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-05",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "재고 조회",
+   "en": "Stock Inquiry",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F10"
+   ],
+   "screen": "W-INV-05",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE",
+    "PLANNER",
+    "QC",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-06",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "재공 조회",
+   "en": "WIP Inquiry",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F10"
+   ],
+   "screen": "W-INV-06",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE",
+    "PLANNER",
+    "LEADER",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-07",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "재고 트랜잭션 이력",
+   "en": "Stock Transactions",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F10"
+   ],
+   "screen": "W-INV-07",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE",
+    "PLANNER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-08",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "재고 조정·폐기·반품",
+   "en": "Adjust / Scrap / Return",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F04",
+    "INV-F05",
+    "INV-F06"
+   ],
+   "screen": "W-INV-02",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-09",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "출하 지시 관리",
+   "en": "Ship Orders",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F07"
+   ],
+   "screen": "W-INV-03",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE",
+    "PLANNER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-10",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "피킹·출하 확정(현장)",
+   "en": "Picking & Shipment",
+   "ch": "T",
+   "part": "INV",
+   "fn": [
+    "INV-F08",
+    "INV-F09"
+   ],
+   "screen": "T-INV-04",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-11",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "출하 조회",
+   "en": "Shipments",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F09"
+   ],
+   "screen": "W-INV-04",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "WAREHOUSE",
+    "PLANNER",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-12",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "창고·로케이션 관리",
+   "en": "Warehouses & Locations",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F08"
+   ],
+   "screen": "W-MD-07",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "MASTER_MGR",
+    "WAREHOUSE",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-13",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "재고 정합성 점검",
+   "en": "Consistency Check",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F11"
+   ],
+   "screen": "W-INV-08",
+   "stage": 1,
+   "module": "MES_INV",
+   "roles": [
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-10-14",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "재고 실사",
+   "en": "Stocktake",
+   "ch": "T",
+   "part": "INV",
+   "fn": [
+    "INV-F10"
+   ],
+   "screen": "T-INV-05",
+   "stage": 2,
+   "module": "EXT_STOCK",
+   "roles": [
+    "WAREHOUSE"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-10-15",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "안전재고·결품 경고",
+   "en": "Safety Stock Alerts",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F10"
+   ],
+   "screen": "W-INV-09",
+   "stage": 2,
+   "module": "EXT_STOCK",
+   "roles": [
+    "WAREHOUSE",
+    "PLANNER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-10-16",
+   "level": 3,
+   "parent": "MES-10",
+   "name": "외주 가공",
+   "en": "Outsourcing",
+   "ch": "W",
+   "part": "INV",
+   "fn": [
+    "INV-F02"
+   ],
+   "screen": "W-INV-10",
+   "stage": 2,
+   "module": "EXT_OUTSRC",
+   "roles": [
+    "WAREHOUSE",
+    "PLANNER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-11",
+   "level": 2,
+   "parent": "MES",
+   "name": "설비 모니터링",
+   "en": "Equipment Monitoring",
+   "module": "MES_EQP",
+   "desc": ""
+  },
+  {
+   "id": "MES-11-01",
+   "level": 3,
+   "parent": "MES-11",
+   "name": "설비 현황(현재 작업)",
+   "en": "Equipment Status",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F07"
+   ],
+   "screen": "W-MD-15",
+   "stage": 1,
+   "module": "MES_EQP",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "신규",
+   "note": "설비별 현재 작업지시·상태. 1차는 설비 목록과 현재 작업만"
+  },
+  {
+   "id": "MES-11-02",
+   "level": 3,
+   "parent": "MES-11",
+   "name": "가동·비가동 기록",
+   "en": "Run / Downtime Log",
+   "ch": "T",
+   "part": "PRD",
+   "fn": [],
+   "screen": "T-PRD-07",
+   "stage": 2,
+   "module": "EXT_OEE",
+   "roles": [
+    "OPERATOR",
+    "LEADER"
+   ],
+   "status": "확장",
+   "note": "작업자가 정지 사유를 버튼으로 입력"
+  },
+  {
+   "id": "MES-11-03",
+   "level": 3,
+   "parent": "MES-11",
+   "name": "비가동 사유 분석",
+   "en": "Downtime Analysis",
+   "ch": "W",
+   "part": "PRD",
+   "fn": [],
+   "screen": "W-PRD-05",
+   "stage": 2,
+   "module": "EXT_OEE",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "VIEWER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-11-04",
+   "level": 3,
+   "parent": "MES-11",
+   "name": "OEE 분석",
+   "en": "OEE Analysis",
+   "ch": "W",
+   "part": "PRD",
+   "fn": [],
+   "screen": "W-PRD-06",
+   "stage": 2,
+   "module": "EXT_OEE",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "VIEWER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-11-05",
+   "level": 3,
+   "parent": "MES-11",
+   "name": "고장·수리 이력",
+   "en": "Breakdown History",
+   "ch": "W",
+   "part": "MD",
+   "fn": [],
+   "screen": "W-MD-16",
+   "stage": 2,
+   "module": "EXT_PM",
+   "roles": [
+    "LEADER",
+    "TENANT_ADMIN"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-11-06",
+   "level": 3,
+   "parent": "MES-11",
+   "name": "예방보전(PM)",
+   "en": "Preventive Maintenance",
+   "ch": "W",
+   "part": "MD",
+   "fn": [],
+   "screen": "W-MD-17",
+   "stage": 2,
+   "module": "EXT_PM",
+   "roles": [
+    "LEADER",
+    "TENANT_ADMIN"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-11-07",
+   "level": 3,
+   "parent": "MES-11",
+   "name": "설비 연동(PLC) 상태",
+   "en": "PLC Link Status",
+   "ch": "W",
+   "part": "IF",
+   "fn": [],
+   "screen": "W-IF-07",
+   "stage": 3,
+   "module": "EXT_PLC",
+   "roles": [
+    "TENANT_ADMIN"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-11-08",
+   "level": 3,
+   "parent": "MES-11",
+   "name": "금형·치공구 수명",
+   "en": "Mold & Tool Life",
+   "ch": "W",
+   "part": "MD",
+   "fn": [],
+   "screen": "W-MD-18",
+   "stage": 3,
+   "module": "EXT_MOLD",
+   "roles": [
+    "LEADER",
+    "MASTER_MGR"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-11-09",
+   "level": 3,
+   "parent": "MES-11",
+   "name": "예지보전",
+   "en": "Predictive Maintenance",
+   "ch": "W",
+   "part": "MD",
+   "fn": [],
+   "screen": "W-MD-19",
+   "stage": 3,
+   "module": "EXT_PM",
+   "roles": [
+    "LEADER",
+    "TENANT_ADMIN"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-12",
+   "level": 2,
+   "parent": "MES",
+   "name": "생산현황 대시보드",
+   "en": "Production Dashboard",
+   "module": "EXT_DASH",
+   "desc": ""
+  },
+  {
+   "id": "MES-12-01",
+   "level": 3,
+   "parent": "MES-12",
+   "name": "생산 현황 대시보드",
+   "en": "Production Dashboard",
+   "ch": "W",
+   "part": "PRD",
+   "fn": [],
+   "screen": "W-PRD-07",
+   "stage": 2,
+   "module": "EXT_DASH",
+   "roles": [
+    "PLANNER",
+    "LEADER",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-12-02",
+   "level": 3,
+   "parent": "MES-12",
+   "name": "라인 전광판",
+   "en": "Line Board",
+   "ch": "B",
+   "part": "PRD",
+   "fn": [],
+   "screen": "B-PRD-01",
+   "stage": 2,
+   "module": "EXT_DASH",
+   "roles": [
+    "VIEWER"
+   ],
+   "status": "확장",
+   "note": "현장 대형 모니터, 로그인 없이 표시 전용 계정"
+  },
+  {
+   "id": "MES-12-03",
+   "level": 3,
+   "parent": "MES-12",
+   "name": "KPI 리포트",
+   "en": "KPI Report",
+   "ch": "W",
+   "part": "PRD",
+   "fn": [],
+   "screen": "W-PRD-08",
+   "stage": 2,
+   "module": "EXT_DASH",
+   "roles": [
+    "PLANNER",
+    "VIEWER",
+    "TENANT_ADMIN"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-12-04",
+   "level": 3,
+   "parent": "MES-12",
+   "name": "품질 현황",
+   "en": "Quality Dashboard",
+   "ch": "W",
+   "part": "QC",
+   "fn": [],
+   "screen": "W-QC-09",
+   "stage": 2,
+   "module": "EXT_DASH",
+   "roles": [
+    "QC",
+    "QC_MGR",
+    "VIEWER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-12-05",
+   "level": 3,
+   "parent": "MES-12",
+   "name": "자재·재고 현황",
+   "en": "Inventory Dashboard",
+   "ch": "W",
+   "part": "INV",
+   "fn": [],
+   "screen": "W-INV-11",
+   "stage": 2,
+   "module": "EXT_DASH",
+   "roles": [
+    "WAREHOUSE",
+    "PLANNER",
+    "VIEWER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-12-06",
+   "level": 3,
+   "parent": "MES-12",
+   "name": "사용자 정의 리포트",
+   "en": "Custom Reports",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [],
+   "screen": "W-PLT-21",
+   "stage": 3,
+   "module": "EXT_AI",
+   "roles": [
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-12-07",
+   "level": 3,
+   "parent": "MES-12",
+   "name": "AI 분석",
+   "en": "AI Analytics",
+   "ch": "W",
+   "part": "PLT",
+   "fn": [],
+   "screen": "W-PLT-22",
+   "stage": 3,
+   "module": "EXT_AI",
+   "roles": [
+    "TENANT_ADMIN",
+    "QC_MGR"
+   ],
+   "status": "확장",
+   "note": ""
+  },
+  {
+   "id": "MES-13",
+   "level": 2,
+   "parent": "MES",
+   "name": "공통 기준정보",
+   "en": "Common Master Data",
+   "module": "MES_MD",
+   "desc": "자재·제품 메뉴에서 쓰는 공통 기준정보"
+  },
+  {
+   "id": "MES-13-01",
+   "level": 3,
+   "parent": "MES-13",
+   "name": "단위 마스터",
+   "en": "Units",
+   "ch": "W",
+   "part": "UOM",
+   "fn": [
+    "UOM-F01"
+   ],
+   "screen": "W-UOM-01",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-13-02",
+   "level": 3,
+   "parent": "MES-13",
+   "name": "LOT 실측 환산",
+   "en": "LOT Measures",
+   "ch": "W",
+   "part": "UOM",
+   "fn": [
+    "UOM-F03"
+   ],
+   "screen": "W-UOM-03",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "WAREHOUSE",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-13-03",
+   "level": 3,
+   "parent": "MES-13",
+   "name": "환산 계산기",
+   "en": "Conversion Calculator",
+   "ch": "W",
+   "part": "UOM",
+   "fn": [
+    "UOM-F04"
+   ],
+   "screen": "W-UOM-04",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "WAREHOUSE",
+    "PLANNER",
+    "VIEWER"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-13-04",
+   "level": 3,
+   "parent": "MES-13",
+   "name": "거래처 관리(전체)",
+   "en": "Partners",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F11"
+   ],
+   "screen": "W-MD-10",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  },
+  {
+   "id": "MES-13-05",
+   "level": 3,
+   "parent": "MES-13",
+   "name": "기준정보 엑셀 일괄 등록",
+   "en": "Master Bulk Import",
+   "ch": "W",
+   "part": "MD",
+   "fn": [
+    "MD-F13"
+   ],
+   "screen": "W-MD-12",
+   "stage": 1,
+   "module": "MES_MD",
+   "roles": [
+    "MASTER_MGR",
+    "TENANT_ADMIN"
+   ],
+   "status": "기존",
+   "note": ""
+  }
+ ],
+ "existing_screens": {
+  "W-IF-01": "엑셀 업로드",
+  "W-IF-02": "연동 작업 이력",
+  "W-IF-03": "ERP 수신",
+  "W-IF-04": "ERP 송신 현황",
+  "W-IF-05": "라벨 템플릿·프린터",
+  "W-IF-06": "외부 API 키",
+  "T-IF-01": "라벨 출력(현장)",
+  "W-INV-01": "입고 등록·조회",
+  "T-INV-01": "입고 스캔",
+  "T-INV-02": "이동 스캔",
+  "T-INV-03": "불출 스캔",
+  "W-INV-02": "조정·폐기·반품",
+  "W-INV-03": "출하 지시 관리",
+  "T-INV-04": "피킹·출하 확정",
+  "W-INV-04": "출하 조회",
+  "W-INV-05": "재고 조회",
+  "W-INV-06": "재공 조회",
+  "W-INV-07": "재고 트랜잭션 이력",
+  "W-INV-08": "정합성 검증",
+  "W-LOT-01": "LOT 조회·상세",
+  "W-LOT-02": "LOT 추적",
+  "W-LOT-03": "보류·해제 관리",
+  "W-LOT-04": "분할·병합",
+  "W-LOT-05": "라벨 발행 이력·재발행",
+  "T-LOT-01": "LOT 스캔 조회",
+  "T-LOT-02": "라벨 재발행",
+  "T-LOT-03": "분할",
+  "W-MD-01": "품목 관리",
+  "W-MD-02": "품목-사이트 설정",
+  "W-MD-03": "BOM 관리",
+  "W-MD-04": "공정 관리",
+  "W-MD-05": "라우팅 관리",
+  "W-MD-06": "공장 구조·설비",
+  "W-MD-07": "창고·로케이션",
+  "W-MD-08": "작업자·근무조",
+  "W-MD-09": "불량코드",
+  "W-MD-10": "거래처",
+  "W-MD-11": "검사기준",
+  "W-MD-12": "기준정보 엑셀 일괄 등록",
+  "W-PLT-01": "테넌트 관리",
+  "W-PLT-02": "사이트 관리",
+  "W-PLT-03": "사용자 관리",
+  "W-PLT-04": "역할·권한",
+  "W-PLT-05": "공통코드",
+  "W-PLT-06": "다국어",
+  "W-PLT-07": "설정",
+  "W-PLT-08": "채번 규칙",
+  "W-PLT-09": "감사로그",
+  "W-PLT-10": "이벤트 전달 모니터",
+  "W-PLT-11": "로그인·사이트 선택",
+  "T-PLT-01": "단말 로그인",
+  "T-PLT-02": "작업자 식별",
+  "T-PRD-01": "작업 시작",
+  "T-PRD-02": "자재 투입",
+  "T-PRD-03": "실적 입력",
+  "T-PRD-04": "실적 취소",
+  "T-PRD-05": "공정 LOT 생성",
+  "W-PRD-01": "공정 실적 조회",
+  "W-PRD-02": "자재 투입 이력",
+  "W-PRD-03": "불량 현황",
+  "W-QC-01": "검사 의뢰 목록",
+  "W-QC-02": "검사 결과 입력·판정",
+  "W-QC-03": "불합격 처리",
+  "W-QC-04": "특채 승인함",
+  "W-QC-05": "불량 집계",
+  "T-QC-01": "검사 결과 입력(태블릿)",
+  "T-QC-02": "LOT 스캔 검사 의뢰",
+  "W-UOM-01": "단위 마스터",
+  "W-UOM-02": "품목 단위·환산",
+  "W-UOM-03": "LOT 실측 환산",
+  "W-UOM-04": "환산 계산기",
+  "W-WO-01": "작업지시 관리",
+  "W-WO-02": "작업지시 상세",
+  "W-WO-03": "작업지시 엑셀 업로드",
+  "W-WO-04": "자재 요청",
+  "W-WO-05": "작업 배정 보드",
+  "T-WO-01": "현장 작업 목록",
+  "T-WO-02": "현장 작업지시 상세"
+ }
+}

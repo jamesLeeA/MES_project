@@ -8,6 +8,7 @@
 | 04 | 파트별 처리흐름도 | [04_파트별_처리흐름도_v1.0.pptx](./04_처리흐름/04_파트별_처리흐름도_v1.0.pptx) | `04_처리흐름/FLOW-{파트}.md` 9개 |
 | 05 | 파트별 운영명세서 | [05_파트별_운영명세서_v1.0.pptx](./05_파트명세/05_파트별_운영명세서_v1.0.pptx) | `05_파트명세/SPEC-{파트}.md` 9개 |
 | 06 | MariaDB 다국어 환경설정 | [06_MariaDB_다국어_환경설정_v1.0.1.pptx](./06_환경설정/06_MariaDB_다국어_환경설정_v1.0.1.pptx) | [06_MariaDB_다국어_환경설정.md](./06_환경설정/06_MariaDB_다국어_환경설정.md) · [mariadb-i18n.cnf](./06_환경설정/mariadb-i18n.cnf) · [mariadb-i18n-verify.sql](./06_환경설정/mariadb-i18n-verify.sql) |
+| 07 | 메뉴 구성도 | [07_메뉴구성도_v1.0.pptx](./07_메뉴구성/07_메뉴구성도_v1.0.pptx) | [07_메뉴구성도.md](./07_메뉴구성/07_메뉴구성도.md) · [menu.json](./07_메뉴구성/menu.json) — 메뉴·모듈 원본 데이터 |
 
 ## 파트
 | 코드 | 파트 | 처리흐름 | 운영명세서 |
@@ -43,7 +44,7 @@ python3 docs/tools/bump_version.py SPEC-LOT 1.0.1 "변경 내용" # 파트 문�
 node docs/tools/build_all.js spec                              # PPT 새 버전 이름으로 재생성 (덱: scope·flow·spec·pflow·pspec)
 python3 docs/tools/check_versions.py                           # 어긋남 점검 (커밋 전 필수)
 ```
-현재 버전: 01 v1.0.3, 02 v1.0.2, 03 v1.0.4, 04 v1.0, 05 v1.0, 06 v1.0.1
+현재 버전: 01 v1.0.3, 02 v1.0.2, 03 v1.0.4, 04 v1.0, 05 v1.0, 06 v1.0.1, 07 v1.0
 
 ## 문서 고치는 방법
 1. 규칙이 바뀌면 **03 전체 운영명세서**를 먼저 고친다.
@@ -57,10 +58,11 @@ python3 docs/tools/check_versions.py                           # 어긋남 점�
 |---|---|
 | `tools/versions.json` | **문서 버전 원본** (PPT 파일명·푸터·표지가 여기서 나옴) |
 | `tools/bump_version.py` · `check_versions.py` | 버전 올리기 · 어긋남 점검 |
-| `tools/build_all.js` | PPT 생성 (`scope`, `flow`, `spec`, `pflow`, `pspec`) |
+| `tools/build_all.js` | PPT 생성 (`scope`, `flow`, `spec`, `pflow`, `pspec`, `mariadb`, `menu`) |
 | `tools/lib/` | PPT 공통 디자인·도우미 |
 | `tools/decks/` | PPT별 본문 |
 | `tools/parts/*.json` | 04·05 PPT용 파트 요약 |
+| `tools/build_menu_md.py` | 07 메뉴 구성도 md 생성 (원본 `07_메뉴구성/menu.json`) |
 | `tools/make_pflow.py` | 04 PPT 본문 생성 |
 | `tools/build_schema.py` | schema.sql 생성 |
 

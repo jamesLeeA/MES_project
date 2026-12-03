@@ -1,4 +1,4 @@
-// 사용: node build_all.js <scope|flow|spec|pflow|pspec> [출력경로]
+// 사용: node build_all.js <scope|flow|spec|pflow|pspec|mariadb|menu> [출력경로]
 // 버전·문서명·날짜·출력 파일명은 tools/versions.json 에서만 읽는다(하드코딩 금지).
 // 환경: SKILL_DIR(pptx 스킬 경로), NODE_PATH(pptxgenjs), BUILD_TMP(임시 폴더), PARTS_JSON(pflow·pspec용)
 const fs = require("fs"), path = require("path");
