@@ -598,7 +598,7 @@ pres.addSection({ title: "표지·개요" });
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "표지·개요" });
   s.addText("MES 파트별 처리흐름도", { placeholder: "title" });
   s.addText("9개 파트의 기능이 어떤 순서로 처리되고, 어디서 판단하고,\n언제 데이터를 저장하고 이벤트를 보내는지", { placeholder: "sub" });
-  s.addText("04 파트별 처리흐름도 · v1.0 · 2026-12-03", { placeholder: "meta" });
+  s.addText(`${DOCNO} ${DOCNAME} · v${VERSION} · ${DOCDATE}`, { placeholder: "meta" });
   s.addNotes("파트별 처리흐름도의 요약본입니다. 원본은 docs/04_처리흐름/FLOW-{파트}.md이며, 흐름마다 처리 단계표, 트랜잭션·잠금, 생성 데이터, 이벤트가 정리되어 있습니다.");
 }
 docSetSlide("표지·개요", 4);

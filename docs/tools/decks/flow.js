@@ -6,7 +6,7 @@ pres.addSection({ title: "표지·개요" });
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "표지·개요" });
   s.addText("MES 전체 업무흐름도", { placeholder: "title" });
   s.addText("제품·원자재 · BOM · 재고 · 작업지시 · 생산실적 · LOT 추적 · 기본 품질검사\n멀티테넌트(tenant·site)와 다국어를 전제로 한 패키지 코어 설계", { placeholder: "sub" });
-  s.addText("02 전체 업무흐름도 · v1.0 · 2026-12-03", { placeholder: "meta" });
+  s.addText(`${DOCNO} ${DOCNAME} · v${VERSION} · ${DOCDATE}`, { placeholder: "meta" });
   s.addNotes(
     "이 문서는 여러 고객사에 커스터마이징해 적용할 MES 패키지의 '코어(뼈대)' 업무흐름을 정의합니다.\n" +
     "범위는 제품·원자재, BOM, 재고, 작업지시, 생산실적, LOT 추적, 기본 품질검사이며, 모든 흐름은 멀티테넌트(tenant_id, site_id)와 다국어 지원을 전제로 합니다.\n" +

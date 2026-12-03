@@ -18,3 +18,8 @@
 
 ## PPT 재생성
 `docs/tools/build_all.js` (덱 본문은 `docs/tools/decks/`, 공통 도우미는 `docs/tools/lib/`).
+
+## 문서 버전 규칙
+- 문서 내용을 바꾸면 **버전도 함께 올린다**: 헤더 버전 · 변경 이력 · PPT 파일명(`_v버전.pptx`) · README 링크. 번호 문서(01~05)는 md와 PPT가 같은 버전.
+- 오타·설명·정정 = 패치(x.y.Z), 기능·항목·슬라이드·규칙 추가 = 마이너(x.Y), 구조 개편 = 메이저(X).
+- 버전 원본은 `docs/tools/versions.json`. `python3 docs/tools/bump_version.py <01~05|SPEC-XXX> <버전> "<내용>"`로 올리고 PPT를 다시 만든 뒤, 커밋 전에 `python3 docs/tools/check_versions.py`로 점검한다.

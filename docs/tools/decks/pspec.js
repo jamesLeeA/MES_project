@@ -18,7 +18,7 @@ pres.addSection({ title: "표지·개요" });
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "표지·개요" });
   s.addText("MES 파트별 운영명세서", { placeholder: "title" });
   s.addText("9개 파트의 목적 · 데이터 · 기능 · 상태 · 업무 규칙 · 설정 · 이벤트 · 화면\n상세(DDL · API · 검증 순서 · 테스트)는 파트별 Markdown 원본에 있습니다", { placeholder: "sub" });
-  s.addText("05 파트별 운영명세서 · v1.0 · 2026-12-03", { placeholder: "meta" });
+  s.addText(`${DOCNO} ${DOCNAME} · v${VERSION} · ${DOCDATE}`, { placeholder: "meta" });
   s.addNotes("파트별 운영명세서의 요약본입니다. 원본은 docs/05_파트명세/SPEC-{파트}.md이며, 코드 생성에 필요한 DDL, API, 기능별 검증 순서, 테스트 시나리오가 모두 들어 있습니다.");
 }
 docSetSlide("표지·개요", 5);

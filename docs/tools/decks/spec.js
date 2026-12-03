@@ -17,7 +17,7 @@ pres.addSection({ title: "표지·개요" });
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "표지·개요" });
   s.addText("MES 전체 운영명세서", { placeholder: "title" });
   s.addText("전체 구조 · 9개 파트 구성 · 공통 규칙 · 데이터와 상태 · 파트 간 연결\n모든 파트별 문서와 프로그램 소스가 따르는 기준", { placeholder: "sub" });
-  s.addText("03 전체 운영명세서 · v1.0 · 2026-12-03", { placeholder: "meta" });
+  s.addText(`${DOCNO} ${DOCNAME} · v${VERSION} · ${DOCDATE}`, { placeholder: "meta" });
   s.addNotes("이 문서는 MES 패키지 1차(Core)의 전체 구조와 공통 규칙을 정한 기준 문서입니다. 파트별 처리흐름도(04)와 운영명세서(05), 그리고 이후 생성할 프로그램 소스는 모두 이 규칙을 따릅니다. 원본은 docs/03_전체명세/03_전체_운영명세서.md 입니다.");
 }
 docSetSlide("표지·개요", 3);
@@ -80,9 +80,10 @@ const T1 = "01 시스템 구성";
   txt(s, "IF → 각 파트의 공개 서비스", pos.IF[0] + bw + 0.15, pos.IF[1], 3.6, bh, { size: 12, valign: "middle", color: C.accent5 });
   panel(s, [
     ["화살표 방향으로만 직접 호출", "반대 방향은 이벤트로 연결합니다. 예: 작업지시 확정 → 공정 LOT 생성, 불출 → 자재 요청 갱신."],
-    ["다른 파트 데이터는 조회만", "변경은 소유 파트의 서비스를 통해서만 합니다."],
+    ["다른 파트 데이터는 조회만", "변경은 소유 파트 서비스로만."],
     ["재고 변경 창구는 하나", "모든 재고 변경은 재고 파트의 등록 서비스 한 곳으로 들어갑니다."],
-    ["LOT 상태도 한 곳에서", "LOT 상태 변경 규칙은 LOT 파트 한 곳에서만 검사합니다."],
+    ["의존 역전", "MD가 검증기 인터페이스를 정의하고 UOM·INV·WO가 구현해 등록합니다."],
+    ["LOT 상태도 한 곳에서", "상태 변경 규칙은 LOT 파트에서만 검사합니다."],
     ["공통 기능", "모든 파트는 플랫폼 공통(PLT)과 기준정보 조회를 사용합니다."],
   ], { title: "규칙" });
   s.addNotes("파트끼리 서로 마구 호출하면 수정할 때 영향 범위를 알 수 없게 됩니다. 그래서 호출 방향을 한 방향으로 정하고, 반대 방향으로 알려야 할 일은 이벤트로 처리합니다. 생산실적(PRD)은 같은 처리 안에서 작업지시 진척을 갱신해야 하므로 PRD → WO 방향을 허용했습니다.");
@@ -210,23 +211,23 @@ const T3 = "03 데이터와 상태";
 {
   const s = content("데이터 소유 지도: 각 데이터는 한 파트만 변경", T3);
   const OWN = {
-    PLT: ["tenant", "site", "app_user", "role · permission", "code_group · value", "i18n_text", "config_value", "numbering_rule", "audit_log", "outbox_event"],
-    MD: ["item · item_site", "bom_header · line", "operation", "routing · operation", "work_center", "equipment", "warehouse · location", "worker · shift", "defect_code", "partner", "inspection_spec"],
+    PLT: ["tenant", "site", "app_user", "role · permission", "code_group · value", "i18n_text", "config_value", "numbering_rule", "audit_log", "outbox_event", "outbox_delivery"],
+    MD: ["item · item_site", "bom_header · line", "operation", "routing · operation", "work_center", "equipment", "routing_op_equipment", "warehouse · location", "worker · shift", "defect_code", "partner", "inspection_spec"],
     UOM: ["uom_dimension", "uom", "item_uom", "lot_uom_measure"],
     INV: ["inventory_txn", "inventory_balance", "receipt · line", "inventory_adjustment", "ship_order · line", "shipment · line"],
     LOT: ["lot", "lot_status_history", "lot_genealogy", "lot_label_print"],
     WO: ["work_order", "wo_operation", "wo_material", "wo_status_history", "material_request · line"],
     PRD: ["wip_op_record", "material_consumption", "defect_record"],
     QC: ["inspection_request", "inspection_result", "result_item", "qc_disposition"],
-    IF: ["interface_job", "interface_job_error", "label_template", "printer", "api_client"],
+    IF: ["interface_job", "interface_job_error", "erp_inbound_message", "erp_outbound", "print_job", "label_template", "printer", "api_client"],
   };
   const w = (12.33 - 8 * 0.08) / 9;
   Object.entries(OWN).forEach(([k, list], i) => {
     const x = 0.5 + i * (w + 0.08);
     box(s, k, x, TOP, w, 0.45, i === 0 ? "soft" : "key", { size: 13, bold: true });
-    list.forEach((t, j) => box(s, t, x, TOP + 0.55 + j * 0.4, w, 0.34, "soft", { size: 8.5 }));
+    list.forEach((t, j) => box(s, t, x, TOP + 0.55 + j * 0.375, w, 0.32, "soft", { size: 8.5 }));
   });
-  txt(s, "다른 파트의 데이터는 조회만 하고, 바꿀 때는 소유 파트의 서비스를 호출합니다. 컬럼 상세는 05 파트별 운영명세서의 DDL에 있습니다.", 0.5, TOP + 5.45 - 0.35, 12.33, 0.35, { size: 11.5, color: C.accent5 });
+  txt(s, "다른 파트의 데이터는 조회만 하고, 바꿀 때는 소유 파트의 서비스를 호출합니다. 컬럼 상세는 05 파트별 운영명세서의 DDL에 있습니다. (총 75개 테이블)", 0.5, TOP + 5.5, 12.33, 0.35, { size: 11.5, color: C.accent5 });
   s.addNotes("각 데이터(테이블)는 한 파트만 만들고 바꿉니다. 이렇게 해야 문제가 생겼을 때 책임 파트가 분명하고, 파트별로 나눠 개발해도 충돌하지 않습니다.");
 }
 {
@@ -251,7 +252,10 @@ const T3 = "03 데이터와 상태";
   table(s, [
     ["이벤트", "발행", "받는 곳 (1차)"],
     ["MaterialReceived", "INV", "품질(수입검사 의뢰) · 연동(ERP 입고)"],
-    ["LotCreated / LotSplit / LotMerged", "LOT", "연동(라벨 자동 출력)"],
+    ["LotCreated / LotSplit / LotMerged", "LOT", "(알림, 2차)"],
+    ["LabelPrintRequested", "LOT", "연동(라벨 출력 후 결과를 LOT에 기록)"],
+    ["MasterDataChanged", "MD", "단위(캐시 무효화) · 각 파트 캐시"],
+    ["MaterialRequestCancelled", "WO", "재고(불출 대기 목록 정리)"],
     ["StockMoved", "INV", "작업지시(자재 요청 불출 반영)"],
     ["WorkOrderReleased", "WO", "생산실적(설정 시 공정 LOT 생성) · 연동(런카드)"],
     ["MaterialRequested", "WO", "재고(불출 작업 목록)"],
@@ -261,7 +265,7 @@ const T3 = "03 데이터와 상태";
     ["InspectionJudged", "QC", "2차 SPC"],
     ["QcDispositionDecided", "QC", "작업지시(재작업 지시 생성)"],
     ["ShipmentConfirmed", "INV", "연동(ERP 출하)"],
-  ], 0.5, TOP, [4.3, 1.4, 6.63], { size: 12, hsize: 13, rowH: 0.43, boldFirst: true, name: "events" });
+  ], 0.5, TOP, [4.3, 1.4, 6.63], { size: 11.5, hsize: 12.5, rowH: 0.37, boldFirst: true, name: "events" });
   s.addNotes("이벤트는 업무 데이터와 함께 저장되고, 저장이 끝난 뒤 받는 곳으로 전달됩니다. 2차·3차 기능은 이 이벤트를 받아서 붙입니다.");
 }
 {
@@ -303,7 +307,7 @@ const T4 = "04 파트 간 연결";
   const F = [
     ["PLT", "F01 고객사·공장 · F02 사용자·권한 · F03 로그인 · F04 공통코드 · F05 다국어 · F06 설정 · F07 채번 · F08 변경 기록 · F09 이벤트 발행 · F10 중복 방지"],
     ["MD", "F01 품목 · F02 품목-공장 설정 · F03 BOM · F04 공정 · F05 라우팅 · F06 작업장·라인 · F07 설비 · F08 창고 · F09 작업자·근무조 · F10 불량코드 · F11 거래처 · F12 검사기준 · F13 엑셀 등록"],
-    ["UOM", "F01 단위 · F02 품목 단위·환산 · F03 LOT 실측 · F04 환산 서비스 · F05 이중 단위 검사 · F06 소요량 계산"],
+    ["UOM", "F01 단위 · F02 품목 단위·환산 · F03 LOT 실측 · F04 환산 서비스 · F05 이중 단위 검사 · F06 소요량 계산 · F07 기준정보 단위 검증"],
     ["INV", "F01 입고 · F02 이동 · F03 불출 · F04 조정 · F05 폐기 · F06 반품 · F07 출하 지시 · F08 피킹 · F09 출하 확정 · F10 조회 · F11 정합성 검증"],
     ["LOT", "F01 LOT 생성 · F02 라벨 · F03 판정 반영 · F04 보류·해제 · F05 분할 · F06 병합 · F07 추적 · F08 이력"],
     ["WO", "F01 생성 · F02 수정·취소 · F03 확정 · F04 배정 · F05 자재 요청 · F06 보류·재개 · F07 완료·마감 · F08 출력 · F09 현장 작업 목록"],
@@ -341,5 +345,23 @@ const T4 = "04 파트 간 연결";
   ], 0.5, TOP, [3.3, 5.8, 3.23], { size: 12.5, hsize: 13, rowH: 0.48, boldFirst: true, name: "assumptions" });
   txt(s, "01 개발범위 정의서의 결정 체크리스트에서 다르게 결정되면 이 문서와 해당 파트 문서를 함께 고칩니다.", 0.5, TOP + 5.0, 12.33, 0.35, { size: 12, color: C.accent5 });
   s.addNotes("아직 결정되지 않은 항목은 권장안을 전제로 작성했습니다. 프로젝트 진행 중 결정이 바뀌면 영향받는 파트 문서를 함께 수정합니다.");
+}
+{
+  const s = content("문서 버전 규칙: 내용이 바뀌면 버전도 함께", "04 파트 간 연결");
+  dtable(s, "올리는 자리", [
+    ["문서 헤더", "버전 칸 (vX.Y.Z)"],
+    ["변경 이력", "마지막 행에 새 버전·날짜·내용 (헤더 버전과 같아야 함)"],
+    ["PPT 파일명", "..._v{버전}.pptx — 옛 버전 파일은 삭제"],
+    ["PPT 푸터 · 표지", "자동 (versions.json에서 읽음)"],
+    ["README 링크", "자동 (bump 도구가 갱신)"],
+  ], 0.5, TOP, 6.05, { rowH: 0.5, size: 11, h1: "자리", h2: "내용", aw: 1.9 });
+  dtable(s, "변경 종류별 올리는 단위", [
+    ["오타 · 설명 보강 · 정정", "패치 x.y.Z  (v1.0 → v1.0.1)"],
+    ["기능 · 항목 · 슬라이드 · 규칙 추가", "마이너 x.Y  (v1.0.2 → v1.1)"],
+    ["구조 · 체계 개편", "메이저 X  (v1.1 → v2.0)"],
+  ], 6.78, TOP, 6.05, { rowH: 0.5, size: 11, h1: "변경 종류", h2: "올리는 단위", aw: 2.5 });
+  box(s, [{ text: "한 문서 = 한 버전  ", options: { bold: true, color: C.accent2 } }, { text: "번호 문서(01~05)는 Markdown과 PPT가 같은 버전을 씁니다. 어느 한쪽만 바뀌어도 올립니다. 파트 문서(SPEC·FLOW)는 파일별 버전이 있습니다." }], 0.5, TOP + 3.95, 12.33, 0.75, "key", { size: 12.5, align: "left", margin: 12 });
+  box(s, [{ text: "도구  ", options: { bold: true, color: C.accent2 } }, { text: "bump_version.py (버전 올리기) → PPT 다시 만들기(build_all.js) → check_versions.py (어긋남 점검)" }], 0.5, TOP + 4.85, 12.33, 0.6, "soft", { size: 12, align: "left", margin: 12 });
+  s.addNotes("문서마다 버전을 한 곳(tools/versions.json)에서 관리하고, 올릴 때 헤더·변경 이력·PPT 파일명·푸터·README를 함께 맞춥니다. check_versions.py가 어긋남을 찾아 줍니다.");
 }
 extGlossary("04 파트 간 연결");

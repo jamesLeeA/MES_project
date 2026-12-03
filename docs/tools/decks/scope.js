@@ -5,7 +5,7 @@ pres.addSection({ title: "표지·개요" });
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "표지·개요" });
   s.addText("MES 핵심기능 · 개발범위", { placeholder: "title" });
   s.addText("MES 기능 체계, 단계별 개발 범위, 현장 운영 방식,\n그리고 프로젝트를 진행하며 정해야 할 고려 사항", { placeholder: "sub" });
-  s.addText("01 개발범위 정의서 · v1.0 · 2026-12-03", { placeholder: "meta" });
+  s.addText(`${DOCNO} ${DOCNAME} · v${VERSION} · ${DOCDATE}`, { placeholder: "meta" });
   s.addNotes("이 자료는 MES 패키지 개발을 시작하기 전에 기능 범위와 개발 단계를 합의하고, 프로젝트를 진행하면서 정해야 할 고려 사항을 한눈에 보기 위한 자료입니다.\n고려 사항은 항목과 선택지만 정리했으며, 세부 결정은 프로젝트 진행 중에 합니다. 상세 내용은 docs/01_개발범위/01_개발범위_정의서.md 에 있습니다.");
 }
 

@@ -488,3 +488,11 @@ flowchart TD
 
 ### 이벤트
 - `MasterDataChanged(ITEM, DEACTIVATED)` — UOM·각 파트 캐시 무효화.
+
+---
+
+## 변경 이력
+
+| 버전 | 날짜 | 내용 |
+|---|---|---|
+| v1.0 | 2026-12-03 | 통합본 최초 작성 |
