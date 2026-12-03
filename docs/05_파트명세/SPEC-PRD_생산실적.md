@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-PRD |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-PRD 생산실적 처리흐름](../04_처리흐름/FLOW-PRD_생산실적.md) |
@@ -116,11 +116,11 @@ erDiagram
 | `material_consumption` | 자재 투입 | 자재 LOT 투입 1건(스캔·백플러시). 재고 트랜잭션·계보와 1:1 | `op_record_id`, `wo_material_id`, `target_lot_id`, `material_lot_id`, `qty`, `method`, `inventory_txn_id`, `genealogy_id`, `reversed` |
 | `defect_record` | 불량 기록 | 실적 보고 1회의 불량 유형별 수량. SPLIT_HOLD면 분할된 자식 LOT 연결 | `op_record_id`, `defect_code_id`, `qty`, `handling`, `child_lot_id`, `report_seq`, `reversed` |
 
-### 4.3 작업자 기록 방식 결정 (`worker_ids uuid[]`)
+### 4.3 작업자 기록 방식 결정 (`worker_ids` JSON 배열)
 
 | 안 | 장점 | 단점 |
 |---|---|---|
-| **A. `wip_op_record.worker_ids uuid[]` (채택)** | 기준 문서 §5 테이블 소유 목록을 바꾸지 않음. 1차 요구(D-PRD-06 기본안: 전원 기록, 수량 분배는 2차)를 충족. GIN 인덱스로 "작업자별 실적" 조회 가능 | 배열 원소에 FK 불가 → 애플리케이션에서 `worker` 활성·사이트 검증 |
+| **A. `wip_op_record.worker_ids` JSON 배열 (채택)** | 기준 문서 §5 테이블 소유 목록을 바꾸지 않음. 1차 요구(D-PRD-06 기본안: 전원 기록, 수량 분배는 2차)를 충족. "작업자별 실적" 조회는 `JSON_CONTAINS`(전체 검사, 인덱스 없음 — 건수가 커지면 연결 테이블로 전환, 2차) | JSON 배열 원소에 FK 불가 → 애플리케이션에서 `worker` 활성·사이트 검증 |
 | B. `wip_op_worker` 별도 테이블 | FK 무결성, 작업자별 투입 시간·수량 분배에 유리 | §5에 없는 테이블 추가, 1차에는 과함 |
 
 - 1차는 **A안**. 2차에서 작업자별 수량·시간 분배가 필요해지면 `wip_op_worker(op_record_id, worker_id, qty, minutes)`를 PRD 소유로 추가하고 `worker_ids`는 조회 호환용으로 유지한다(OI-PRD-02).
@@ -695,131 +695,158 @@ LOT 수준 오류는 LOT 파트 코드를 그대로 돌려준다: LOT-E001 없�
 -- ===== 공정 실적 (공정 LOT의 공정별 작업 기록) =====
 CREATE TABLE wip_op_record (
     id                   uuid        PRIMARY KEY,
-    tenant_id            uuid        NOT NULL,
-    site_id              uuid        NOT NULL,
-    lot_id               uuid        NOT NULL REFERENCES lot(id),
-    wo_id                uuid        NOT NULL REFERENCES work_order(id),
-    wo_op_id             uuid        NOT NULL REFERENCES wo_operation(id),
-    op_seq               integer     NOT NULL,
-    equipment_id         uuid        REFERENCES equipment(id),
-    worker_ids           uuid[]      NOT NULL DEFAULT '{}',          -- worker.id (사원증), §4.3 결정
-    shift_id             uuid        REFERENCES shift(id),
+    tenant_id            uuid NOT NULL,
+    site_id              uuid NOT NULL,
+    lot_id               uuid NOT NULL,
+    wo_id                uuid NOT NULL,
+    wo_op_id             uuid NOT NULL,
+    op_seq               int NOT NULL,
+    equipment_id         uuid,
+    worker_ids           json NOT NULL DEFAULT '[]',          -- worker.id (사원증), §4.3 결정
+    shift_id             uuid,
     work_date            date        NOT NULL,                       -- 업무 일자 (근무조 시작일)
-    status               varchar(20) NOT NULL DEFAULT 'RUNNING',
-    started_at           timestamptz NOT NULL,
-    ended_at             timestamptz,
-    in_qty               qty_t       NOT NULL,                       -- 시작 시 투입 가능 수량 (기준 단위)
-    good_qty             qty_t       NOT NULL DEFAULT 0,
-    defect_qty           qty_t       NOT NULL DEFAULT 0,
-    op_uom_id            uuid        REFERENCES uom(id),             -- 공정 입력 단위
-    op_good_qty          qty_t,                                      -- 공정 단위 양품 입력 원본 누적
-    good_qty2            qty_t,                                      -- 이중 단위 실측 (입고점)
-    report_count         integer     NOT NULL DEFAULT 0,             -- 보고 회차 (부분 실적)
-    output_lot_id        uuid        REFERENCES lot(id),             -- NEW_LOT 정책으로 생성된 LOT
-    receipt_txn_id       uuid        REFERENCES inventory_txn(id),   -- 생산입고 PRD 트랜잭션
-    receipt_location_id  uuid        REFERENCES location(id),
-    paused_at            timestamptz,                                -- 현재 일시정지 시작 (정지 중일 때만)
-    pause_minutes        numeric(10,2) NOT NULL DEFAULT 0,
-    pause_log            jsonb       NOT NULL DEFAULT '[]'::jsonb,   -- [{from, to, reasonCode, by}]
-    cancelled_at         timestamptz,
+    status               varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'RUNNING',
+    started_at           datetime(6) NOT NULL,
+    ended_at             datetime(6),
+    in_qty               decimal(18,6) NOT NULL,                       -- 시작 시 투입 가능 수량 (기준 단위)
+    good_qty             decimal(18,6) NOT NULL DEFAULT 0,
+    defect_qty           decimal(18,6) NOT NULL DEFAULT 0,
+    op_uom_id            uuid,             -- 공정 입력 단위
+    op_good_qty          decimal(18,6),                                      -- 공정 단위 양품 입력 원본 누적
+    good_qty2            decimal(18,6),                                      -- 이중 단위 실측 (입고점)
+    report_count         int NOT NULL DEFAULT 0,             -- 보고 회차 (부분 실적)
+    output_lot_id        uuid,             -- NEW_LOT 정책으로 생성된 LOT
+    receipt_txn_id       uuid,   -- 생산입고 PRD 트랜잭션
+    receipt_location_id  uuid,
+    paused_at            datetime(6),                                -- 현재 일시정지 시작 (정지 중일 때만)
+    pause_minutes        decimal(10,2) NOT NULL DEFAULT 0,
+    pause_log            json NOT NULL DEFAULT '[]',   -- [{from, to, reasonCode, by}]
+    cancelled_at         datetime(6),
     cancelled_by         uuid,
-    cancel_reason_code   varchar(30),
+    cancel_reason_code   varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     cancel_memo          text,
-    client_request_id    varchar(64),
-    ext                  jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at           timestamptz NOT NULL DEFAULT now(),
-    created_by           uuid        NOT NULL,
-    updated_at           timestamptz NOT NULL DEFAULT now(),
-    updated_by           uuid        NOT NULL,
-    version              integer     NOT NULL DEFAULT 0,
+    client_request_id    varchar(64) CHARACTER SET ascii COLLATE ascii_bin,
+    ext                  json NOT NULL DEFAULT '{}',
+    created_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by           uuid NOT NULL,
+    updated_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by           uuid NOT NULL,
+    version              int NOT NULL DEFAULT 0,
     CONSTRAINT ck_wip_op_record_status CHECK (status IN ('RUNNING','DONE','CANCELLED')),
     CONSTRAINT ck_wip_op_record_qty CHECK (in_qty >= 0 AND good_qty >= 0 AND defect_qty >= 0),
     CONSTRAINT ck_wip_op_record_done CHECK (status <> 'DONE' OR ended_at IS NOT NULL),
     CONSTRAINT ck_wip_op_record_cancel CHECK (status <> 'CANCELLED' OR cancelled_at IS NOT NULL),
     CONSTRAINT ck_wip_op_record_time CHECK (ended_at IS NULL OR ended_at >= started_at),
-    CONSTRAINT ck_wip_op_record_pause CHECK (paused_at IS NULL OR status = 'RUNNING')
-);
-CREATE UNIQUE INDEX uq_wip_op_running ON wip_op_record (lot_id) WHERE status = 'RUNNING';   -- BR-PRD-02
-CREATE INDEX ix_wip_op_record_lot     ON wip_op_record (lot_id, op_seq);
-CREATE INDEX ix_wip_op_record_wo      ON wip_op_record (tenant_id, wo_id, wo_op_id);
-CREATE INDEX ix_wip_op_record_date    ON wip_op_record (tenant_id, site_id, work_date, equipment_id);
-CREATE INDEX ix_wip_op_record_output  ON wip_op_record (output_lot_id) WHERE output_lot_id IS NOT NULL;
-CREATE INDEX ix_wip_op_record_workers ON wip_op_record USING gin (worker_ids);
-SELECT enable_tenant_rls('wip_op_record');
+    CONSTRAINT ck_wip_op_record_pause CHECK (paused_at IS NULL OR status = 'RUNNING'),
+    CONSTRAINT fk_wip_op_record_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_wip_op_record_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
+    CONSTRAINT fk_wip_op_record_wo_op_id FOREIGN KEY (wo_op_id) REFERENCES wo_operation(id),
+    CONSTRAINT fk_wip_op_record_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
+    CONSTRAINT fk_wip_op_record_shift_id FOREIGN KEY (shift_id) REFERENCES shift(id),
+    CONSTRAINT fk_wip_op_record_op_uom_id FOREIGN KEY (op_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_wip_op_record_output_lot_id FOREIGN KEY (output_lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_wip_op_record_receipt_txn_id FOREIGN KEY (receipt_txn_id) REFERENCES inventory_txn(id),
+    CONSTRAINT fk_wip_op_record_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE wip_op_record
+    ADD COLUMN uk_wip_op_running varchar(37) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(status = 'RUNNING', lot_id, NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_wip_op_running (uk_wip_op_running);   -- BR-PRD-02
+CREATE INDEX ix_wip_op_record_lot ON wip_op_record (lot_id, op_seq);
+CREATE INDEX ix_wip_op_record_wo ON wip_op_record (tenant_id, wo_id, wo_op_id);
+CREATE INDEX ix_wip_op_record_date ON wip_op_record (tenant_id, site_id, work_date, equipment_id);
+CREATE INDEX ix_wip_op_record_output ON wip_op_record (output_lot_id);
+-- (제외) ix_wip_op_record_workers: MariaDB에는 JSON 배열용 GIN 인덱스가 없다. 배열 안의 값으로 찾는 조회는 JSON_CONTAINS (전체 검사)
 
 -- ===== 자재 투입 (스캔·백플러시) =====
 CREATE TABLE material_consumption (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL,
-    op_record_id        uuid        NOT NULL REFERENCES wip_op_record(id),
-    wo_id               uuid        NOT NULL REFERENCES work_order(id),
-    wo_material_id      uuid        NOT NULL REFERENCES wo_material(id),
-    target_lot_id       uuid        NOT NULL REFERENCES lot(id),        -- 생산 중인 공정 LOT
-    material_lot_id     uuid        NOT NULL REFERENCES lot(id),        -- 투입된 자재 LOT
-    item_id             uuid        NOT NULL REFERENCES item(id),
-    qty                 qty_t       NOT NULL,                           -- 자재 기준 단위
-    base_uom_id         uuid        NOT NULL REFERENCES uom(id),
-    input_uom_id        uuid        REFERENCES uom(id),
-    input_qty           qty_t,
-    from_location_id    uuid        REFERENCES location(id),
-    method              varchar(10) NOT NULL,
-    report_seq          integer,                                        -- 백플러시: 실적 보고 회차
-    inventory_txn_id    uuid        NOT NULL REFERENCES inventory_txn(id),
-    genealogy_id        uuid        REFERENCES lot_genealogy(id),
-    confirmed_warnings  jsonb       NOT NULL DEFAULT '[]'::jsonb,       -- 확인한 경고 코드 목록
-    reversed            boolean     NOT NULL DEFAULT false,
-    reversal_txn_id     uuid        REFERENCES inventory_txn(id),
-    reversed_at         timestamptz,
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    op_record_id        uuid NOT NULL,
+    wo_id               uuid NOT NULL,
+    wo_material_id      uuid NOT NULL,
+    target_lot_id       uuid NOT NULL,        -- 생산 중인 공정 LOT
+    material_lot_id     uuid NOT NULL,        -- 투입된 자재 LOT
+    item_id             uuid NOT NULL,
+    qty                 decimal(18,6) NOT NULL,                           -- 자재 기준 단위
+    base_uom_id         uuid NOT NULL,
+    input_uom_id        uuid,
+    input_qty           decimal(18,6),
+    from_location_id    uuid,
+    method              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    report_seq          int,                                        -- 백플러시: 실적 보고 회차
+    inventory_txn_id    uuid NOT NULL,
+    genealogy_id        uuid,
+    confirmed_warnings  json NOT NULL DEFAULT '[]',       -- 확인한 경고 코드 목록
+    reversed            boolean NOT NULL DEFAULT false,
+    reversal_txn_id     uuid,
+    reversed_at         datetime(6),
     reversed_by         uuid,
-    client_request_id   varchar(64),
-    created_at          timestamptz NOT NULL DEFAULT now(),
-    created_by          uuid        NOT NULL,
+    client_request_id   varchar(64) CHARACTER SET ascii COLLATE ascii_bin,
+    created_at          datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by          uuid NOT NULL,
     CONSTRAINT ck_material_consumption_method CHECK (method IN ('SCAN','BACKFLUSH')),
     CONSTRAINT ck_material_consumption_qty CHECK (qty > 0),
     CONSTRAINT ck_material_consumption_self CHECK (target_lot_id <> material_lot_id),
     CONSTRAINT ck_material_consumption_rev CHECK (
         (reversed AND reversal_txn_id IS NOT NULL AND reversed_at IS NOT NULL) OR
-        (NOT reversed AND reversal_txn_id IS NULL))
-);
-CREATE INDEX ix_material_consumption_op  ON material_consumption (op_record_id);
+        (NOT reversed AND reversal_txn_id IS NULL)),
+    CONSTRAINT fk_material_consumption_op_record_id FOREIGN KEY (op_record_id) REFERENCES wip_op_record(id),
+    CONSTRAINT fk_material_consumption_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
+    CONSTRAINT fk_material_consumption_wo_material_id FOREIGN KEY (wo_material_id) REFERENCES wo_material(id),
+    CONSTRAINT fk_material_consumption_target_lot_id FOREIGN KEY (target_lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_material_consumption_material_lot_id FOREIGN KEY (material_lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_material_consumption_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_material_consumption_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_material_consumption_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_material_consumption_from_location_id FOREIGN KEY (from_location_id) REFERENCES location(id),
+    CONSTRAINT fk_material_consumption_inventory_txn_id FOREIGN KEY (inventory_txn_id) REFERENCES inventory_txn(id),
+    CONSTRAINT fk_material_consumption_genealogy_id FOREIGN KEY (genealogy_id) REFERENCES lot_genealogy(id),
+    CONSTRAINT fk_material_consumption_reversal_txn_id FOREIGN KEY (reversal_txn_id) REFERENCES inventory_txn(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_material_consumption_op ON material_consumption (op_record_id);
 CREATE INDEX ix_material_consumption_mat ON material_consumption (material_lot_id);
-CREATE INDEX ix_material_consumption_wm  ON material_consumption (wo_material_id) WHERE NOT reversed;
-CREATE INDEX ix_material_consumption_wo  ON material_consumption (tenant_id, wo_id, created_at);
-SELECT enable_tenant_rls('material_consumption');
+CREATE INDEX ix_material_consumption_wm ON material_consumption (wo_material_id);
+CREATE INDEX ix_material_consumption_wo ON material_consumption (tenant_id, wo_id, created_at);
 
 -- ===== 불량 기록 =====
 CREATE TABLE defect_record (
     id                uuid        PRIMARY KEY,
-    tenant_id         uuid        NOT NULL,
-    site_id           uuid        NOT NULL,
-    op_record_id      uuid        NOT NULL REFERENCES wip_op_record(id),
-    wo_id             uuid        NOT NULL REFERENCES work_order(id),
-    wo_op_id          uuid        NOT NULL REFERENCES wo_operation(id),
-    lot_id            uuid        NOT NULL REFERENCES lot(id),        -- 불량이 난 공정 LOT
-    defect_code_id    uuid        NOT NULL REFERENCES defect_code(id),
-    qty               qty_t       NOT NULL,                           -- 기준 단위
-    input_uom_id      uuid        REFERENCES uom(id),
-    input_qty         qty_t,
-    handling          varchar(20) NOT NULL,
-    child_lot_id      uuid        REFERENCES lot(id),                 -- SPLIT_HOLD 시 분할된 불량 LOT
-    report_seq        integer     NOT NULL,
-    reversed          boolean     NOT NULL DEFAULT false,
-    reversed_at       timestamptz,
+    tenant_id         uuid NOT NULL,
+    site_id           uuid NOT NULL,
+    op_record_id      uuid NOT NULL,
+    wo_id             uuid NOT NULL,
+    wo_op_id          uuid NOT NULL,
+    lot_id            uuid NOT NULL,        -- 불량이 난 공정 LOT
+    defect_code_id    uuid NOT NULL,
+    qty               decimal(18,6) NOT NULL,                           -- 기준 단위
+    input_uom_id      uuid,
+    input_qty         decimal(18,6),
+    handling          varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    child_lot_id      uuid,                 -- SPLIT_HOLD 시 분할된 불량 LOT
+    report_seq        int NOT NULL,
+    reversed          boolean NOT NULL DEFAULT false,
+    reversed_at       datetime(6),
     reversed_by       uuid,
-    created_at        timestamptz NOT NULL DEFAULT now(),
-    created_by        uuid        NOT NULL,
+    created_at        datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by        uuid NOT NULL,
     CONSTRAINT ck_defect_record_handling CHECK (handling IN ('SPLIT_HOLD','RECORD_ONLY')),
     CONSTRAINT ck_defect_record_child CHECK (
         (handling = 'SPLIT_HOLD' AND child_lot_id IS NOT NULL) OR
         (handling = 'RECORD_ONLY' AND child_lot_id IS NULL)),
-    CONSTRAINT ck_defect_record_qty CHECK (qty > 0)
-);
-CREATE INDEX ix_defect_record_op   ON defect_record (op_record_id);
+    CONSTRAINT ck_defect_record_qty CHECK (qty > 0),
+    CONSTRAINT fk_defect_record_op_record_id FOREIGN KEY (op_record_id) REFERENCES wip_op_record(id),
+    CONSTRAINT fk_defect_record_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
+    CONSTRAINT fk_defect_record_wo_op_id FOREIGN KEY (wo_op_id) REFERENCES wo_operation(id),
+    CONSTRAINT fk_defect_record_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_defect_record_defect_code_id FOREIGN KEY (defect_code_id) REFERENCES defect_code(id),
+    CONSTRAINT fk_defect_record_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_defect_record_child_lot_id FOREIGN KEY (child_lot_id) REFERENCES lot(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_defect_record_op ON defect_record (op_record_id);
 CREATE INDEX ix_defect_record_code ON defect_record (tenant_id, site_id, defect_code_id, created_at);
-CREATE INDEX ix_defect_record_wo   ON defect_record (tenant_id, wo_id);
-CREATE INDEX ix_defect_record_child ON defect_record (child_lot_id) WHERE child_lot_id IS NOT NULL;
-SELECT enable_tenant_rls('defect_record');
+CREATE INDEX ix_defect_record_wo ON defect_record (tenant_id, wo_id);
+CREATE INDEX ix_defect_record_child ON defect_record (child_lot_id);
 ```
 
 > `material_consumption`, `defect_record`는 불변 이력 테이블이다(updated_*·version 없음). 예외로 취소 표시(`reversed`, `reversal_txn_id`, `reversed_at/by`)만 한 번 UPDATE한다. `wip_op_record`는 부분 실적 누적이 있어 공통 컬럼(updated_*·version)을 가진다.
@@ -869,7 +896,7 @@ SELECT enable_tenant_rls('defect_record');
 | TS-PRD-37 | OPERATOR가 실적 취소 | PLT-E002 |
 | TS-PRD-38 | 일시정지 → 재개 → 완료 | `pause_log` 1구간, `pause_minutes` 누적, 정지 중 완료 시 구간 자동 종료 |
 | TS-PRD-39 | FIRST_REPORT 간이 모드 | 한 요청으로 LOT 생성·시작·실적, 백플러시만 |
-| TS-PRD-40 | 다른 테넌트 실적 조회 | RLS로 0건 |
+| TS-PRD-40 | 다른 테넌트 실적 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건 |
 | TS-PRD-41 | E2E: 입고 → 수입검사 → 불출 → 시작 → 투입 → 실적 → 생산입고 → 추적 | 역추적으로 제품 LOT → 자재 LOT·공급사 LOT까지 표시, 정합성 배치 불일치 0건 |
 
 ---
@@ -894,3 +921,4 @@ SELECT enable_tenant_rls('defect_record');
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. SPEC-LOT-001 v0.1의 공정 LOT 실행(LOT-F08~F13), 처리 의사코드, DDL(wip_op_record, material_consumption, defect_record), 테스트를 PRD 파트(PRD-F01~F07)로 옮김. 오류 코드 LOT-E0xx → PRD-E0xx 재배정, 작업자 기록 `worker_ids` 결정, 일시정지 시각 기록 추가 |
+| v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |

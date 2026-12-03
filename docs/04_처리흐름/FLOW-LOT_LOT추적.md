@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-LOT |
-| 버전 | v1.0 |
+| 버전 | v1.0.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-LOT LOT·추적 운영명세서](../05_파트명세/SPEC-LOT_LOT추적.md) |
@@ -266,7 +266,7 @@ flowchart TD
 ### 목적 / 트리거 / 참여자
 - **목적**: LOT 번호(또는 공급사 LOT) 하나로 원인(역방향)과 영향 범위(정방향)를 찾고, 영향 LOT을 한 번에 보류한다.
 - **트리거**: 고객 클레임, 공정 불량, 공급사 품질 통보.
-- **참여자**: W-LOT-02, `TraceService`, DB 함수 `lot_trace`, 보강 조회(PRD `wip_op_record`, `material_consumption` / QC `inspection_request` / INV `shipment`, `shipment_line`, `inventory_balance` — 읽기 전용), `LotService.hold`.
+- **참여자**: W-LOT-02, `TraceService`, DB 프로시저 `lot_trace`, 보강 조회(PRD `wip_op_record`, `material_consumption` / QC `inspection_request` / INV `shipment`, `shipment_line`, `inventory_balance` — 읽기 전용), `LotService.hold`.
 
 ### 흐름도
 
@@ -296,7 +296,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | 시작 LOT 조회 (번호·공급사 LOT) | `LotQuery` / `lot` | LOT-E001 |
 | 2 | 깊이 검증 (1 ~ `lot.trace_max_depth`) | `TraceService` | PLT-E010 |
-| 3 | `lot_trace(start, direction, depth)` 실행 | DB 함수 / `lot_genealogy` | – |
+| 3 | `lot_trace(tenant, start, direction, depth)` 실행 | DB 프로시저 / `lot_genealogy` | – |
 | 4 | 결과 LOT 정보 조회 (`lot` + `item`) | `lot` | – |
 | 5 | 행 수 상한 검사, 초과 시 잘라서 경고 | `TraceService` | LOT-E029 (경고) |
 | 6 | 보강 조회: 결과 LOT id 배열로 파트별 1회씩 | PRD·QC·INV 테이블 (읽기) | 보강 실패는 해당 열만 비움 |
@@ -331,7 +331,7 @@ flowchart TD
     C -->|아니오| E1["LOT-E024"]
     C -->|예| D{"기본 LOT 있음?"}
     D -->|예| H["기본 LOT 반환"]
-    D -->|아니오| F["INSERT ON CONFLICT DO NOTHING"]
+    D -->|아니오| F["INSERT IGNORE"]
     F --> G["다시 조회 - 동시 생성이어도 한 건"]
     G --> H
     H --> I["호출 파트가 재고 전기 또는 투입 기록"]
@@ -343,14 +343,14 @@ flowchart TD
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
 | 1 | `item_site.lot_controlled = false` 확인 | `LotService` / `item_site` | LOT-E024 |
-| 2 | 기본 LOT 조회 (`is_default`, 부분 유일 인덱스) | `lot` | – |
+| 2 | 기본 LOT 조회 (`is_default`, 유일 인덱스 `uq_lot_default`) | `lot` | – |
 | 3 | 없으면 INSERT: lot_no `{ITEM_CODE}-DEFAULT`, origin DEFAULT, STOCK, AVAILABLE, qty 0. 채번·라벨·이벤트 없음 | `lot` | 충돌 시 무시 후 재조회 |
 | 4 | 호출 파트가 `InventoryService.post` → `adjustQty` (입고·출고) 또는 `link(CONSUME)` (투입) | INV, PRD | 각 파트 오류 |
 | 5 | `closeIfEmpty`는 기본 LOT이면 아무것도 하지 않음 | `LotStateMachine` | – |
 
 ### 트랜잭션·잠금
 - 호출 파트 트랜잭션 안. 기본 LOT 행은 잔량 변경 시에만 `FOR UPDATE`(adjustQty). 조회는 잠금 없음.
-- 동시 최초 생성은 부분 유일 인덱스 `uq_lot_default` + `ON CONFLICT DO NOTHING`으로 한 건만 남는다.
+- 동시 최초 생성은 유일 인덱스 `uq_lot_default` + `INSERT IGNORE`로 한 건만 남는다.
 
 ### 생성·변경 데이터
 
@@ -372,3 +372,4 @@ flowchart TD
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
+| v1.0.1 | 2026-12-03 | PostgreSQL 전용 표현(ON CONFLICT, set_config, RLS 등)을 MariaDB 기준(INSERT IGNORE, ON DUPLICATE KEY UPDATE, 요청 컨텍스트)으로 정정 |

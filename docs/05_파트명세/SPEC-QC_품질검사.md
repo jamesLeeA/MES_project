@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-QC |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-QC 품질검사 처리흐름](../04_처리흐름/FLOW-QC_품질검사.md) |
@@ -115,7 +115,7 @@ erDiagram
 | `source_type`, `source_event_id` | 의뢰 출처(RECEIPT/WIP_OP/PRODUCTION/SHIPMENT/MANUAL/REINSPECT), 출처 이벤트 id(중복 생성 방지) |
 | `receipt_line_id`, `wo_id`, `wo_op_id`, `wip_op_record_id`, `ship_order_id` | 출처 문서 (INV·WO·PRD가 QC보다 앞 순서라 FK) |
 | `supplier_id` | 수입검사 공급사 (공급사별 불합격률 집계) |
-| `spec_id`, `spec_version`, `spec_snapshot` | 검사기준과 버전, 항목·규격 복사본(jsonb) |
+| `spec_id`, `spec_version`, `spec_snapshot` | 검사기준과 버전, 항목·규격 복사본(JSON) |
 | `sample_size`, `accept_count` | 샘플 수, 허용 불합격 샘플 수(기본 0) |
 | `status`, `proposed_judgement`, `judgement` | 상태, 자동 판정 제안, 확정 판정 |
 | `judgement_reason_code`, `judgement_memo`, `judged_by`, `judged_at` | 판정 사유(제안과 다를 때 필수), 판정자·시각 |
@@ -548,56 +548,56 @@ QC가 호출하는 다른 파트 서비스:
 
 ```sql
 -- =====================================================================
--- QC 파트 DDL (PostgreSQL 16)
--- 선행: PLT(qty_t, enable_tenant_rls, site), MD(item, partner, location, defect_code,
+-- QC 파트 DDL (MariaDB 10.11)
+-- 선행: PLT(site, 공통 규칙 §14.1), MD(item, partner, location, defect_code,
 --       inspection_spec, inspection_spec_item), UOM(uom), LOT(lot),
 --       INV(receipt_line, ship_order, inventory_adjustment), WO(work_order, wo_operation), PRD(wip_op_record)
 -- =====================================================================
 
 CREATE TABLE inspection_request (
     id                     uuid         PRIMARY KEY,
-    tenant_id              uuid         NOT NULL,
-    site_id                uuid         NOT NULL REFERENCES site(id),
-    insp_no                varchar(50)  NOT NULL,
-    insp_type              varchar(20)  NOT NULL,
-    lot_id                 uuid         NOT NULL REFERENCES lot(id),
-    item_id                uuid         NOT NULL REFERENCES item(id),
-    lot_qty                qty_t        NOT NULL,
-    source_type            varchar(20)  NOT NULL,
+    tenant_id              uuid NOT NULL,
+    site_id                uuid NOT NULL,
+    insp_no                varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    insp_type              varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    lot_id                 uuid NOT NULL,
+    item_id                uuid NOT NULL,
+    lot_qty                decimal(18,6) NOT NULL,
+    source_type            varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     source_event_id        uuid,
-    receipt_line_id        uuid         REFERENCES receipt_line(id),
-    wo_id                  uuid         REFERENCES work_order(id),
-    wo_op_id               uuid         REFERENCES wo_operation(id),
-    wip_op_record_id       uuid         REFERENCES wip_op_record(id),
-    ship_order_id          uuid         REFERENCES ship_order(id),
-    supplier_id            uuid         REFERENCES partner(id),
-    prev_request_id        uuid         REFERENCES inspection_request(id),
-    spec_id                uuid         REFERENCES inspection_spec(id),
-    spec_version           varchar(20),
-    spec_snapshot          jsonb        NOT NULL DEFAULT '[]'::jsonb,
-    sample_size            integer      NOT NULL DEFAULT 1,
-    accept_count           integer      NOT NULL DEFAULT 0,
-    status                 varchar(20)  NOT NULL DEFAULT 'REQUESTED',
-    proposed_judgement     varchar(20),
-    judgement              varchar(20),
-    judgement_reason_code  varchar(30),
+    receipt_line_id        uuid,
+    wo_id                  uuid,
+    wo_op_id               uuid,
+    wip_op_record_id       uuid,
+    ship_order_id          uuid,
+    supplier_id            uuid,
+    prev_request_id        uuid,
+    spec_id                uuid,
+    spec_version           varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    spec_snapshot          json NOT NULL DEFAULT '[]',
+    sample_size            int NOT NULL DEFAULT 1,
+    accept_count           int NOT NULL DEFAULT 0,
+    status                 varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'REQUESTED',
+    proposed_judgement     varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    judgement              varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    judgement_reason_code  varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     judgement_memo         text,
-    disposition_state      varchar(20)  NOT NULL DEFAULT 'NOT_REQUIRED',
+    disposition_state      varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'NOT_REQUIRED',
     inspector_id           uuid,
-    requested_at           timestamptz  NOT NULL DEFAULT now(),
-    due_at                 timestamptz,
-    started_at             timestamptz,
-    judged_at              timestamptz,
+    requested_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    due_at                 datetime(6),
+    started_at             datetime(6),
+    judged_at              datetime(6),
     judged_by              uuid,
-    cancelled_at           timestamptz,
+    cancelled_at           datetime(6),
     cancelled_by           uuid,
     cancel_reason          varchar(200),
-    ext                    jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    created_at             timestamptz  NOT NULL DEFAULT now(),
-    created_by             uuid         NOT NULL,
-    updated_at             timestamptz  NOT NULL DEFAULT now(),
-    updated_by             uuid         NOT NULL,
-    version                integer      NOT NULL DEFAULT 0,
+    ext                    json NOT NULL DEFAULT '{}',
+    created_at             datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by             uuid NOT NULL,
+    updated_at             datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by             uuid NOT NULL,
+    version                int NOT NULL DEFAULT 0,
     CONSTRAINT uq_insp_no UNIQUE (tenant_id, site_id, insp_no),
     -- FIRST/MID/LAST_PIECE는 2차 초·중·종물 검사용 예약 값
     CONSTRAINT ck_insp_type CHECK (insp_type IN ('RECEIVING','IN_PROCESS','FINAL','SHIPPING','FIRST_PIECE','MID_PIECE','LAST_PIECE')),
@@ -614,74 +614,85 @@ CREATE TABLE inspection_request (
     CONSTRAINT ck_insp_disp_state CHECK (disposition_state IN ('NOT_REQUIRED','PENDING','PARTIAL','DONE')),
     CONSTRAINT ck_insp_sample CHECK (sample_size >= 0 AND accept_count >= 0),
     CONSTRAINT ck_insp_qty CHECK (lot_qty >= 0),
-    CONSTRAINT ck_insp_reinspect CHECK (source_type <> 'REINSPECT' OR prev_request_id IS NOT NULL)
-);
-CREATE UNIQUE INDEX uq_insp_open ON inspection_request
-    (tenant_id, lot_id, insp_type, COALESCE(wo_op_id, '00000000-0000-0000-0000-000000000000'::uuid))
-    WHERE status IN ('REQUESTED','IN_PROGRESS');
-CREATE UNIQUE INDEX uq_insp_source_event ON inspection_request (tenant_id, source_event_id, lot_id)
-    WHERE source_event_id IS NOT NULL;
-CREATE INDEX ix_insp_status   ON inspection_request (tenant_id, site_id, status, insp_type, requested_at);
-CREATE INDEX ix_insp_lot      ON inspection_request (lot_id, requested_at);
-CREATE INDEX ix_insp_item     ON inspection_request (tenant_id, item_id, judged_at);
-CREATE INDEX ix_insp_supplier ON inspection_request (tenant_id, supplier_id, judged_at) WHERE supplier_id IS NOT NULL;
-CREATE INDEX ix_insp_disp     ON inspection_request (tenant_id, site_id, disposition_state) WHERE disposition_state IN ('PENDING','PARTIAL');
-SELECT enable_tenant_rls('inspection_request');
+    CONSTRAINT ck_insp_reinspect CHECK (source_type <> 'REINSPECT' OR prev_request_id IS NOT NULL),
+    CONSTRAINT fk_inspection_request_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_inspection_request_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_inspection_request_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_inspection_request_receipt_line_id FOREIGN KEY (receipt_line_id) REFERENCES receipt_line(id),
+    CONSTRAINT fk_inspection_request_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
+    CONSTRAINT fk_inspection_request_wo_op_id FOREIGN KEY (wo_op_id) REFERENCES wo_operation(id),
+    CONSTRAINT fk_inspection_request_wip_op_record_id FOREIGN KEY (wip_op_record_id) REFERENCES wip_op_record(id),
+    CONSTRAINT fk_inspection_request_ship_order_id FOREIGN KEY (ship_order_id) REFERENCES ship_order(id),
+    CONSTRAINT fk_inspection_request_supplier_id FOREIGN KEY (supplier_id) REFERENCES partner(id),
+    CONSTRAINT fk_inspection_request_prev_request_id FOREIGN KEY (prev_request_id) REFERENCES inspection_request(id),
+    CONSTRAINT fk_inspection_request_spec_id FOREIGN KEY (spec_id) REFERENCES inspection_spec(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE inspection_request
+    ADD COLUMN uk_insp_open varchar(148) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(status IN ('REQUESTED','IN_PROGRESS'), CONCAT_WS('|', tenant_id, lot_id, insp_type, COALESCE(wo_op_id, '00000000-0000-0000-0000-000000000000')), NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_insp_open (uk_insp_open);
+ALTER TABLE inspection_request
+    ADD COLUMN uk_insp_source_event varchar(111) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(source_event_id IS NOT NULL, CONCAT_WS('|', tenant_id, source_event_id, lot_id), NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_insp_source_event (uk_insp_source_event);
+CREATE INDEX ix_insp_status ON inspection_request (tenant_id, site_id, status, insp_type, requested_at);
+CREATE INDEX ix_insp_lot ON inspection_request (lot_id, requested_at);
+CREATE INDEX ix_insp_item ON inspection_request (tenant_id, item_id, judged_at);
+CREATE INDEX ix_insp_supplier ON inspection_request (tenant_id, supplier_id, judged_at);
+CREATE INDEX ix_insp_disp ON inspection_request (tenant_id, site_id, disposition_state);
 
 CREATE TABLE inspection_result (
     id                 uuid         PRIMARY KEY,
-    tenant_id          uuid         NOT NULL,
-    site_id            uuid         NOT NULL,
-    insp_request_id    uuid         NOT NULL REFERENCES inspection_request(id),
-    sample_no          integer      NOT NULL,           -- 0 = 의뢰 전체 한 번에 판정
-    inspected_qty      qty_t,
-    defect_qty         qty_t        NOT NULL DEFAULT 0,
-    result_judgement   varchar(20),
+    tenant_id          uuid NOT NULL,
+    site_id            uuid NOT NULL,
+    insp_request_id    uuid NOT NULL,
+    sample_no          int NOT NULL,           -- 0 = 의뢰 전체 한 번에 판정
+    inspected_qty      decimal(18,6),
+    defect_qty         decimal(18,6) NOT NULL DEFAULT 0,
+    result_judgement   varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
     inspector_id       uuid,
-    inspected_at       timestamptz,
+    inspected_at       datetime(6),
     memo               text,
-    created_at         timestamptz  NOT NULL DEFAULT now(),
-    created_by         uuid         NOT NULL,
-    updated_at         timestamptz  NOT NULL DEFAULT now(),
-    updated_by         uuid         NOT NULL,
-    version            integer      NOT NULL DEFAULT 0,
+    created_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by         uuid NOT NULL,
+    updated_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by         uuid NOT NULL,
+    version            int NOT NULL DEFAULT 0,
     CONSTRAINT uq_insp_result_sample UNIQUE (insp_request_id, sample_no),
     CONSTRAINT ck_insp_result_sample CHECK (sample_no >= 0),
     CONSTRAINT ck_insp_result_judgement CHECK (result_judgement IS NULL OR result_judgement IN ('PASS','FAIL')),
-    CONSTRAINT ck_insp_result_qty CHECK (defect_qty >= 0 AND (inspected_qty IS NULL OR inspected_qty >= 0))
-);
+    CONSTRAINT ck_insp_result_qty CHECK (defect_qty >= 0 AND (inspected_qty IS NULL OR inspected_qty >= 0)),
+    CONSTRAINT fk_inspection_result_insp_request_id FOREIGN KEY (insp_request_id) REFERENCES inspection_request(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_insp_result_req ON inspection_result (insp_request_id);
-SELECT enable_tenant_rls('inspection_result');
 
 CREATE TABLE inspection_result_item (
     id                 uuid           PRIMARY KEY,
-    tenant_id          uuid           NOT NULL,
-    site_id            uuid           NOT NULL,
-    insp_result_id     uuid           NOT NULL REFERENCES inspection_result(id),
-    insp_request_id    uuid           NOT NULL REFERENCES inspection_request(id),
-    spec_item_id       uuid           REFERENCES inspection_spec_item(id),
-    item_seq           integer        NOT NULL,
+    tenant_id          uuid NOT NULL,
+    site_id            uuid NOT NULL,
+    insp_result_id     uuid NOT NULL,
+    insp_request_id    uuid NOT NULL,
+    spec_item_id       uuid,
+    item_seq           int NOT NULL,
     char_name          varchar(100)   NOT NULL,          -- 스냅샷: 검사 항목 이름
-    measure_type       varchar(20)    NOT NULL,          -- NUMERIC 계량 / ATTRIBUTE 계수(OK/NG)
-    is_required        boolean        NOT NULL DEFAULT true,
-    lsl                numeric(18,6),                    -- 스냅샷: 하한
-    usl                numeric(18,6),                    -- 스냅샷: 상한
-    target_value       numeric(18,6),
-    uom_id             uuid           REFERENCES uom(id),
-    max_defect_count   integer        NOT NULL DEFAULT 0,
-    measured_value     numeric(18,6),
-    text_value         varchar(20),
-    defect_code_id     uuid           REFERENCES defect_code(id),
-    defect_count       integer        NOT NULL DEFAULT 0,
-    auto_result        varchar(20),
-    item_judgement     varchar(20),
-    is_overridden      boolean        NOT NULL DEFAULT false,
-    measured_at        timestamptz,
-    created_at         timestamptz    NOT NULL DEFAULT now(),
-    created_by         uuid           NOT NULL,
-    updated_at         timestamptz    NOT NULL DEFAULT now(),
-    updated_by         uuid           NOT NULL,
-    version            integer        NOT NULL DEFAULT 0,
+    measure_type       varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,          -- NUMERIC 계량 / ATTRIBUTE 계수(OK/NG)
+    is_required        boolean NOT NULL DEFAULT true,
+    lsl                decimal(18,6),                    -- 스냅샷: 하한
+    usl                decimal(18,6),                    -- 스냅샷: 상한
+    target_value       decimal(18,6),
+    uom_id             uuid,
+    max_defect_count   int NOT NULL DEFAULT 0,
+    measured_value     decimal(18,6),
+    text_value         varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    defect_code_id     uuid,
+    defect_count       int NOT NULL DEFAULT 0,
+    auto_result        varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    item_judgement     varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    is_overridden      boolean NOT NULL DEFAULT false,
+    measured_at        datetime(6),
+    created_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by         uuid NOT NULL,
+    updated_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by         uuid NOT NULL,
+    version            int NOT NULL DEFAULT 0,
     CONSTRAINT uq_insp_item_seq UNIQUE (insp_result_id, item_seq),
     CONSTRAINT ck_iri_measure_type CHECK (measure_type IN ('NUMERIC','ATTRIBUTE')),
     CONSTRAINT ck_iri_value_kind CHECK (
@@ -692,44 +703,48 @@ CREATE TABLE inspection_result_item (
     CONSTRAINT ck_iri_result CHECK (auto_result IS NULL OR auto_result IN ('PASS','FAIL')),
     CONSTRAINT ck_iri_judgement CHECK (item_judgement IS NULL OR item_judgement IN ('PASS','FAIL')),
     CONSTRAINT ck_iri_defect CHECK (defect_count >= 0 AND max_defect_count >= 0),
-    CONSTRAINT ck_iri_override CHECK (NOT is_overridden OR item_judgement IS NOT NULL)
-);
-CREATE INDEX ix_iri_request   ON inspection_result_item (insp_request_id);
-CREATE INDEX ix_iri_spec_item ON inspection_result_item (tenant_id, spec_item_id, measured_at) WHERE measured_value IS NOT NULL;  -- 2차 SPC
-CREATE INDEX ix_iri_defect    ON inspection_result_item (tenant_id, defect_code_id) WHERE defect_count > 0;
-SELECT enable_tenant_rls('inspection_result_item');
+    CONSTRAINT ck_iri_override CHECK (NOT is_overridden OR item_judgement IS NOT NULL),
+    CONSTRAINT fk_inspection_result_item_insp_result_id FOREIGN KEY (insp_result_id) REFERENCES inspection_result(id),
+    CONSTRAINT fk_inspection_result_item_insp_request_id FOREIGN KEY (insp_request_id) REFERENCES inspection_request(id),
+    CONSTRAINT fk_inspection_result_item_spec_item_id FOREIGN KEY (spec_item_id) REFERENCES inspection_spec_item(id),
+    CONSTRAINT fk_inspection_result_item_uom_id FOREIGN KEY (uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_inspection_result_item_defect_code_id FOREIGN KEY (defect_code_id) REFERENCES defect_code(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_iri_request ON inspection_result_item (insp_request_id);
+CREATE INDEX ix_iri_spec_item ON inspection_result_item (tenant_id, spec_item_id, measured_at);  -- 2차 SPC
+CREATE INDEX ix_iri_defect ON inspection_result_item (tenant_id, defect_code_id);
 
 CREATE TABLE qc_disposition (
     id                    uuid         PRIMARY KEY,
-    tenant_id             uuid         NOT NULL,
-    site_id               uuid         NOT NULL REFERENCES site(id),
-    insp_request_id       uuid         NOT NULL REFERENCES inspection_request(id),
-    disp_seq              integer      NOT NULL,
-    disp_no               varchar(60)  NOT NULL,             -- {insp_no}-D{seq}
-    disposition           varchar(20)  NOT NULL,
-    status                varchar(20)  NOT NULL DEFAULT 'REQUESTED',
-    source_lot_id         uuid         NOT NULL REFERENCES lot(id),   -- 판정받은 LOT
-    lot_id                uuid         NOT NULL REFERENCES lot(id),   -- 처리 대상 LOT (부분 처리면 분할 자식)
-    location_id           uuid         REFERENCES location(id),
-    qty                   qty_t        NOT NULL,
-    supplier_id           uuid         REFERENCES partner(id),
-    reason_code           varchar(30)  NOT NULL,
+    tenant_id             uuid NOT NULL,
+    site_id               uuid NOT NULL,
+    insp_request_id       uuid NOT NULL,
+    disp_seq              int NOT NULL,
+    disp_no               varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,             -- {insp_no}-D{seq}
+    disposition           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    status                varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'REQUESTED',
+    source_lot_id         uuid NOT NULL,   -- 판정받은 LOT
+    lot_id                uuid NOT NULL,   -- 처리 대상 LOT (부분 처리면 분할 자식)
+    location_id           uuid,
+    qty                   decimal(18,6) NOT NULL,
+    supplier_id           uuid,
+    reason_code           varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     memo                  text,
     concession_condition  text,
-    requested_at          timestamptz  NOT NULL DEFAULT now(),
-    requested_by          uuid         NOT NULL,
-    approved_at           timestamptz,
+    requested_at          datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    requested_by          uuid NOT NULL,
+    approved_at           datetime(6),
     approved_by           uuid,
     rejected_reason       varchar(200),
-    completed_at          timestamptz,
-    inv_adjustment_id     uuid         REFERENCES inventory_adjustment(id),
-    rework_wo_id          uuid         REFERENCES work_order(id),
-    ext                   jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    created_at            timestamptz  NOT NULL DEFAULT now(),
-    created_by            uuid         NOT NULL,
-    updated_at            timestamptz  NOT NULL DEFAULT now(),
-    updated_by            uuid         NOT NULL,
-    version               integer      NOT NULL DEFAULT 0,
+    completed_at          datetime(6),
+    inv_adjustment_id     uuid,
+    rework_wo_id          uuid,
+    ext                   json NOT NULL DEFAULT '{}',
+    created_at            datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by            uuid NOT NULL,
+    updated_at            datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by            uuid NOT NULL,
+    version               int NOT NULL DEFAULT 0,
     CONSTRAINT uq_qc_disp_seq UNIQUE (insp_request_id, disp_seq),
     CONSTRAINT uq_qc_disp_no UNIQUE (tenant_id, site_id, disp_no),
     CONSTRAINT ck_qc_disp_type CHECK (disposition IN ('RETURN','CONCESSION','SCRAP','REWORK')),
@@ -742,13 +757,20 @@ CREATE TABLE qc_disposition (
     CONSTRAINT ck_qc_disp_rework CHECK (status <> 'COMPLETED' OR disposition <> 'REWORK' OR rework_wo_id IS NOT NULL),
     CONSTRAINT ck_qc_disp_concession CHECK (status <> 'COMPLETED' OR disposition <> 'CONCESSION' OR concession_condition IS NOT NULL),
     CONSTRAINT ck_qc_disp_approved_only_rework CHECK (status <> 'APPROVED' OR disposition = 'REWORK'),
-    CONSTRAINT ck_qc_disp_rejected CHECK (status <> 'REJECTED' OR rejected_reason IS NOT NULL)
-);
-CREATE INDEX ix_qc_disp_req    ON qc_disposition (insp_request_id);
-CREATE INDEX ix_qc_disp_status ON qc_disposition (tenant_id, site_id, status, disposition) WHERE status IN ('REQUESTED','APPROVED');
-CREATE INDEX ix_qc_disp_lot    ON qc_disposition (lot_id);
-CREATE INDEX ix_qc_disp_rework ON qc_disposition (rework_wo_id) WHERE rework_wo_id IS NOT NULL;
-SELECT enable_tenant_rls('qc_disposition');
+    CONSTRAINT ck_qc_disp_rejected CHECK (status <> 'REJECTED' OR rejected_reason IS NOT NULL),
+    CONSTRAINT fk_qc_disposition_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_qc_disposition_insp_request_id FOREIGN KEY (insp_request_id) REFERENCES inspection_request(id),
+    CONSTRAINT fk_qc_disposition_source_lot_id FOREIGN KEY (source_lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_qc_disposition_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_qc_disposition_location_id FOREIGN KEY (location_id) REFERENCES location(id),
+    CONSTRAINT fk_qc_disposition_supplier_id FOREIGN KEY (supplier_id) REFERENCES partner(id),
+    CONSTRAINT fk_qc_disposition_inv_adjustment_id FOREIGN KEY (inv_adjustment_id) REFERENCES inventory_adjustment(id),
+    CONSTRAINT fk_qc_disposition_rework_wo_id FOREIGN KEY (rework_wo_id) REFERENCES work_order(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_qc_disp_req ON qc_disposition (insp_request_id);
+CREATE INDEX ix_qc_disp_status ON qc_disposition (tenant_id, site_id, status, disposition);
+CREATE INDEX ix_qc_disp_lot ON qc_disposition (lot_id);
+CREATE INDEX ix_qc_disp_rework ON qc_disposition (rework_wo_id);
 ```
 
 불량 집계 쿼리 예 (참고, PRD 컬럼 이름은 SPEC-PRD DDL을 따른다):
@@ -799,7 +821,7 @@ FROM inspection_request WHERE insp_type = 'RECEIVING' AND status = 'JUDGED'
 | TS-QC-26 | LOT-F04로 QC 보류 LOT 해제 시도 | LOT-E032 |
 | TS-QC-27 | 반품 처리 중 INV 오류(잔량 부족) | 분할·처리 건 변경 모두 롤백 |
 | TS-QC-28 | 불량 집계: 기간 30일, 불량 코드별 | PRD 불량 + 검사 불량 합계, 파레토 누적 비율 |
-| TS-QC-29 | 다른 테넌트 의뢰 조회 | RLS로 0건 |
+| TS-QC-29 | 다른 테넌트 의뢰 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건 |
 
 ---
 
@@ -822,3 +844,4 @@ FROM inspection_request WHERE insp_type = 'RECEIVING' AND status = 'JUDGED'
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. 검사 의뢰 자동 생성, 결과 입력·자동 판정 제안, 판정 확정·LOT 반영, 불합격 처리(반품·폐기·재작업·특채, 부분 수량 분할), 특채 승인, 불량 집계 정의 |
+| v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |

@@ -30,8 +30,11 @@ def ddl_section(text: str) -> str:
 
 def main() -> None:
     out = [
-        "-- MES Core v1.0 전체 스키마 (PostgreSQL 16)",
+        "-- MES Core 전체 스키마 (MariaDB 10.11, utf8mb4)",
         "-- 자동 생성: docs/tools/build_schema.py — 직접 고치지 말고 각 SPEC 문서의 §14 DDL을 고친 뒤 다시 생성",
+        "-- 실행: mariadb --default-character-set=utf8mb4 <DB> < schema.sql  (트리거·프로시저가 DELIMITER 를 쓰므로 mariadb 클라이언트로 실행)",
+        "-- 사전 조건: 서버 문자 집합 utf8mb4, default_time_zone='+00:00' (docs/06_환경설정/mariadb-i18n.cnf)",
+        "SET NAMES utf8mb4;",
         "",
     ]
     for part, fname in ORDER:

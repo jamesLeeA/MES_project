@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-PLT |
-| 버전 | v1.0 |
+| 버전 | v1.0.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-PLT 플랫폼 공통 운영명세서](../05_파트명세/SPEC-PLT_플랫폼공통.md) |
@@ -36,7 +36,7 @@
 flowchart TD
     A["쓰기 요청 수신"] --> B{"토큰 유효?"}
     B -->|아니오| E1["401 PLT-E001 또는 E006"]
-    B -->|예| C["트랜잭션 시작 · app.tenant_id 설정 · lock_timeout 5초"]
+    B -->|예| C["트랜잭션 시작 · 요청 컨텍스트(테넌트) 설정 · 잠금 대기 5초"]
     C --> D{"사이트 허용 · 권한 보유?"}
     D -->|아니오| E2["403 PLT-E003 또는 E002"]
     D -->|예| F{"client_request_id 있음?"}
@@ -62,7 +62,7 @@ flowchart TD
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
 | 1 | 토큰 서명·만료·session_epoch 확인 (외부 시스템은 API 키, SPEC-IF) | `AuthService` / `app_user` | 401 `PLT-E001`, `PLT-E006` |
-| 2 | 트랜잭션 시작, `set_config('app.tenant_id', …, true)`, `app.user_id`, `app.site_id`, `SET LOCAL lock_timeout` | `RequestPipeline` | – |
+| 2 | 트랜잭션 시작(접속 설정: `READ COMMITTED`, `innodb_lock_wait_timeout=5`), 요청 컨텍스트에 테넌트·사용자·사이트 설정(DB 세션 변수 없음) | `RequestPipeline` | – |
 | 3 | `X-Site-Id`가 허용 사이트인지, 기능 권한 코드 보유 확인. 공용 단말이면 `X-Worker-Id` 확인 | `PermissionChecker` / `user_site`, `role_permission` | 403 `PLT-E003`, `PLT-E002`, 400 `PLT-E011` |
 | 4 | 멱등성 기록 INSERT, 기존 ID면 저장 응답 반환 | `IdempotencyService` / `client_request_log` | `PLT-E016`, `PLT-E013` |
 | 5 | 입력 수량을 품목 기준 단위로 환산 | `UomService.toBase` | `UOM-E00x` |
@@ -76,7 +76,7 @@ flowchart TD
 ### 트랜잭션·잠금
 - 1~10단계가 하나의 DB 트랜잭션이다. 어느 단계든 실패하면 전체 롤백되고 `client_request_log` 행도 사라진다.
 - 외부 호출은 11단계(커밋 후) 또는 outbox 구독자에서만 한다.
-- 잠금 대기 제한 5초. `55P03`·`40P01`·`40001` 오류는 `PLT-E014`로 바꾼다.
+- 잠금 대기 제한 5초. 잠금 대기 초과(MariaDB 오류 1205)·교착(1213)은 `PLT-E014`로 바꾼다.
 
 ### 생성·변경 데이터
 
@@ -99,13 +99,13 @@ sequenceDiagram
     participant P as RequestPipeline
     participant I as IdempotencyService
     participant S as 파트 업무 서비스
-    participant DB as PostgreSQL
+    participant DB as MariaDB
     C->>P: POST 요청 (client_request_id, X-Site-Id)
     P->>P: 토큰 검증
-    P->>DB: BEGIN, set_config app.tenant_id
+    P->>DB: START TRANSACTION (테넌트는 요청 컨텍스트에 설정)
     P->>P: 사이트·권한 검사
     P->>I: run(id, op, fn)
-    I->>DB: INSERT client_request_log ON CONFLICT DO NOTHING
+    I->>DB: INSERT IGNORE client_request_log
     I->>S: fn() 실행
     S->>DB: 검증용 조회
     S->>DB: SELECT FOR UPDATE (고정 순서)
@@ -153,7 +153,7 @@ flowchart TD
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
 | 1 | 단말은 업무 동작마다 UUID를 만들고, 응답이 올 때까지 같은 ID로 재전송(최대 3회, 2·4·8초 간격) | 단말 | 3회 실패 시 "처리 결과 확인" 화면 |
-| 2 | `INSERT … ON CONFLICT DO NOTHING`. 같은 ID가 다른 트랜잭션에서 처리 중이면 PK 잠금을 기다림 | `client_request_log` | 5초 초과 `PLT-E013` |
+| 2 | `INSERT IGNORE`(영향 행 1이면 신규). 같은 ID가 다른 트랜잭션에서 처리 중이면 PK 잠금을 기다림 | `client_request_log` | 5초 초과 `PLT-E013` |
 | 3 | 기존 행이 있으면 작업 이름·요청 해시 비교 후 저장 응답 반환 | `IdempotencyService` | 다르면 `PLT-E016` |
 | 4 | 대상 행을 고정 순서로 잠금 | 파트 서비스 | `PLT-E014` |
 | 5 | 잠근 뒤 재확인(상태, 잔량, version) | 파트 서비스 | 파트 오류 코드, `PLT-E015` |
@@ -181,7 +181,7 @@ sequenceDiagram
     participant T as 단말
     participant A as API 노드 1
     participant B as API 노드 2
-    participant DB as PostgreSQL
+    participant DB as MariaDB
     T->>A: 실적 보고 (id=X)
     A->>DB: INSERT client_request_log X
     Note over T,A: 무선 끊김 · 응답 지연
@@ -214,7 +214,7 @@ flowchart TD
     E --> F["전달 1건 FOR UPDATE SKIP LOCKED"]
     F --> G{"잠금 획득?"}
     G -->|아니오| E
-    G -->|예| H["app.tenant_id 설정 · 구독자 handle 실행"]
+    G -->|예| H["요청 컨텍스트에 테넌트 설정 · 구독자 handle 실행"]
     H --> I{"성공?"}
     I -->|예| J["status DONE · 커밋"]
     I -->|아니오| K["롤백 · 새 트랜잭션에서 attempts 증가"]
@@ -234,7 +234,7 @@ flowchart TD
 | 1 | 공통 페이로드 구성(eventId, eventType, eventVersion, occurredAt, tenantId, siteId, userId, aggregate, data) | `OutboxService` | 업무 롤백 |
 | 2 | `outbox_event` INSERT, 구독자별 `outbox_delivery` INSERT | `outbox_event`, `outbox_delivery` | 업무 롤백 |
 | 3 | 처리할 전달 조회 (최대 100건, 같은 구독자·집계의 앞선 미완료 건이 있으면 제외) | `OutboxPublisher` | 다음 주기 |
-| 4 | 전달 1건을 `FOR UPDATE SKIP LOCKED`로 잡고 테넌트 설정 | `outbox_delivery` | 다른 노드가 처리 중이면 건너뜀 |
+| 4 | 전달 1건을 `FOR UPDATE SKIP LOCKED`로 잡고 요청 컨텍스트에 테넌트 설정 | `outbox_delivery` | 다른 노드가 처리 중이면 건너뜀 |
 | 5 | 구독자 `handle(event)` 실행, 성공 시 같은 트랜잭션에서 DONE | 각 파트 구독자 | 6단계 |
 | 6 | 실패 기록: attempts+1, 오류 저장, 백오프 `min(10초 × 2^(n-1), 1시간) ± 20%` | `outbox_delivery` | – |
 | 7 | 최대 횟수(10) 초과 또는 재시도 불가 오류 → FAILED | `outbox_delivery` | 모니터에 표시 |
@@ -292,7 +292,7 @@ flowchart TD
 | 2 | 업무 일자 = ctx.businessDate 또는 `SiteClock.businessDate(siteId, now)` | `site.time_zone` | – |
 | 3 | 토큰 값 채우기 (`{SITE}`는 site_code, `{PARENT}`는 ctx.parentNo 등) | `NumberingService` | `PLT-E022` |
 | 4 | 범위 키 = 기간 키(D/M/Y/N/P) + 가변 토큰 값. 예 `D:20261201\|X:R` | `NumberingService` | – |
-| 5 | `INSERT … ON CONFLICT DO UPDATE SET last_value = last_value + 1 RETURNING` | `numbering_sequence` | 잠금 대기 초과 `PLT-E014` |
+| 5 | `INSERT … ON DUPLICATE KEY UPDATE last_value = last_value + 1 RETURNING last_value` | `numbering_sequence` | 잠금 대기 초과 `PLT-E014` |
 | 6 | 자릿수 확인 후 0 채움, 번호 완성 | `NumberingService` | `PLT-E023` |
 
 ### 트랜잭션·잠금
@@ -350,7 +350,7 @@ flowchart TD
 
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
-| 1 | 회사 코드로 테넌트 ID 확인 (SECURITY DEFINER 함수), 이후 `app.tenant_id` 설정 | `tenant` | `PLT-E001` |
+| 1 | 회사 코드로 테넌트 ID 확인(`TenantRepository.resolveByCode`, 시스템 컨텍스트), 이후 요청 컨텍스트에 테넌트 설정 | `tenant` | `PLT-E001` |
 | 2 | 로그인 ID(대소문자 무시)로 사용자 조회, 활성·잠금 확인 | `app_user` | `PLT-E001`, `PLT-E004` |
 | 3 | 비밀번호 해시 비교. 실패 시 실패 횟수·잠금 갱신, 감사로그 LOGIN_FAILED | `app_user`, `audit_log` | `PLT-E001` |
 | 4 | 토큰 발급(sub, tid, ep, ct, exp), 감사로그 LOGIN | `AuthService` | – |
@@ -424,3 +424,4 @@ flowchart TD
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
+| v1.0.1 | 2026-12-03 | PostgreSQL 전용 표현(ON CONFLICT, set_config, RLS 등)을 MariaDB 기준(INSERT IGNORE, ON DUPLICATE KEY UPDATE, 요청 컨텍스트)으로 정정 |

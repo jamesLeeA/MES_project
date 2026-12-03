@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-WO |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-WO 작업지시 처리흐름](../04_처리흐름/FLOW-WO_작업지시.md) |
@@ -684,47 +684,47 @@ stateDiagram-v2
 -- ===== 작업지시 =====
 CREATE TABLE work_order (
     id                     uuid        PRIMARY KEY,
-    tenant_id              uuid        NOT NULL,
-    site_id                uuid        NOT NULL,
-    wo_no                  varchar(50) NOT NULL,
-    item_id                uuid        NOT NULL REFERENCES item(id),
-    base_uom_id            uuid        NOT NULL REFERENCES uom(id),     -- 생성 시점 품목 기준 단위 스냅샷
-    plan_qty               qty_t       NOT NULL,                        -- 기준 단위
-    input_uom_id           uuid        REFERENCES uom(id),              -- 입력 원본 단위
-    input_qty              qty_t,                                       -- 입력 원본 수량
+    tenant_id              uuid NOT NULL,
+    site_id                uuid NOT NULL,
+    wo_no                  varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    item_id                uuid NOT NULL,
+    base_uom_id            uuid NOT NULL,     -- 생성 시점 품목 기준 단위 스냅샷
+    plan_qty               decimal(18,6) NOT NULL,                        -- 기준 단위
+    input_uom_id           uuid,              -- 입력 원본 단위
+    input_qty              decimal(18,6),                                       -- 입력 원본 수량
     plan_start_date        date        NOT NULL,                        -- 사이트 현지 날짜
     plan_end_date          date        NOT NULL,
     due_date               date,
     priority               smallint    NOT NULL DEFAULT 5,
-    work_center_id         uuid        NOT NULL REFERENCES work_center(id),  -- 라인
-    equipment_id           uuid        REFERENCES equipment(id),
-    source                 varchar(20) NOT NULL DEFAULT 'MANUAL',
-    erp_order_no           varchar(50),
-    parent_wo_id           uuid        REFERENCES work_order(id),       -- 재작업 원지시
-    rework_lot_id          uuid        REFERENCES lot(id),              -- 재작업 대상 LOT
+    work_center_id         uuid NOT NULL,  -- 라인
+    equipment_id           uuid,
+    source                 varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
+    erp_order_no           varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    parent_wo_id           uuid,       -- 재작업 원지시
+    rework_lot_id          uuid,              -- 재작업 대상 LOT
     rework_disposition_id  uuid,                                        -- ref: qc_disposition(id)
-    bom_header_id          uuid        REFERENCES bom_header(id),       -- 사용 BOM 버전
-    routing_id             uuid        REFERENCES routing(id),          -- 사용 라우팅 버전
-    status                 varchar(20) NOT NULL DEFAULT 'PLANNED',
-    hold_from_status       varchar(20),                                 -- 보류 전 상태
-    over_production_rate   rate_t      NOT NULL DEFAULT 0,              -- 확정 시 고정 (0.0500 = 5%)
-    good_qty               qty_t       NOT NULL DEFAULT 0,              -- 입고점 양품 누적
-    defect_qty             qty_t       NOT NULL DEFAULT 0,              -- 전 공정 불량 누적
-    released_at            timestamptz,
+    bom_header_id          uuid,       -- 사용 BOM 버전
+    routing_id             uuid,          -- 사용 라우팅 버전
+    status                 varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'PLANNED',
+    hold_from_status       varchar(20) CHARACTER SET ascii COLLATE ascii_bin,                                 -- 보류 전 상태
+    over_production_rate   decimal(7,4) NOT NULL DEFAULT 0,              -- 확정 시 고정 (0.0500 = 5%)
+    good_qty               decimal(18,6) NOT NULL DEFAULT 0,              -- 입고점 양품 누적
+    defect_qty             decimal(18,6) NOT NULL DEFAULT 0,              -- 전 공정 불량 누적
+    released_at            datetime(6),
     released_by            uuid,
-    completed_at           timestamptz,
+    completed_at           datetime(6),
     completed_by           uuid,
-    closed_at              timestamptz,
+    closed_at              datetime(6),
     closed_by              uuid,
-    cancelled_at           timestamptz,
+    cancelled_at           datetime(6),
     cancelled_by           uuid,
     memo                   text,
-    ext                    jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at             timestamptz NOT NULL DEFAULT now(),
-    created_by             uuid        NOT NULL,
-    updated_at             timestamptz NOT NULL DEFAULT now(),
-    updated_by             uuid        NOT NULL,
-    version                integer     NOT NULL DEFAULT 0,
+    ext                    json NOT NULL DEFAULT '{}',
+    created_at             datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by             uuid NOT NULL,
+    updated_at             datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by             uuid NOT NULL,
+    version                int NOT NULL DEFAULT 0,
     CONSTRAINT uq_work_order_no UNIQUE (tenant_id, site_id, wo_no),
     CONSTRAINT uq_work_order_rework_disp UNIQUE (tenant_id, rework_disposition_id),
     CONSTRAINT ck_work_order_status CHECK (status IN
@@ -740,167 +740,189 @@ CREATE TABLE work_order (
     CONSTRAINT ck_work_order_dates CHECK (plan_start_date <= plan_end_date),
     CONSTRAINT ck_work_order_priority CHECK (priority BETWEEN 1 AND 9),
     CONSTRAINT ck_work_order_released CHECK (
-        status IN ('PLANNED','CANCELLED') OR released_at IS NOT NULL)
-);
-CREATE UNIQUE INDEX uq_work_order_erp ON work_order (tenant_id, site_id, erp_order_no)
-    WHERE erp_order_no IS NOT NULL AND status <> 'CANCELLED';
+        status IN ('PLANNED','CANCELLED') OR released_at IS NOT NULL),
+    CONSTRAINT fk_work_order_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_work_order_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_work_order_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_work_order_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
+    CONSTRAINT fk_work_order_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
+    CONSTRAINT fk_work_order_parent_wo_id FOREIGN KEY (parent_wo_id) REFERENCES work_order(id),
+    CONSTRAINT fk_work_order_rework_lot_id FOREIGN KEY (rework_lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_work_order_bom_header_id FOREIGN KEY (bom_header_id) REFERENCES bom_header(id),
+    CONSTRAINT fk_work_order_routing_id FOREIGN KEY (routing_id) REFERENCES routing(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE work_order
+    ADD COLUMN uk_work_order_erp varchar(111) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(erp_order_no IS NOT NULL AND status <> 'CANCELLED', CONCAT_WS('|', tenant_id, site_id, erp_order_no), NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_work_order_erp (uk_work_order_erp);
 CREATE INDEX ix_wo_status_date ON work_order (tenant_id, site_id, status, plan_start_date);
-CREATE INDEX ix_wo_field       ON work_order (tenant_id, site_id, work_center_id, priority, plan_start_date)
-    WHERE status IN ('RELEASED','IN_PROGRESS','ON_HOLD');
-CREATE INDEX ix_wo_item        ON work_order (tenant_id, item_id, plan_start_date);
-CREATE INDEX ix_wo_parent      ON work_order (parent_wo_id) WHERE parent_wo_id IS NOT NULL;
-SELECT enable_tenant_rls('work_order');
+CREATE INDEX ix_wo_field ON work_order (tenant_id, site_id, work_center_id, priority, plan_start_date);
+CREATE INDEX ix_wo_item ON work_order (tenant_id, item_id, plan_start_date);
+CREATE INDEX ix_wo_parent ON work_order (parent_wo_id);
 
 -- ===== 작업지시 공정 (라우팅 스냅샷) =====
 CREATE TABLE wo_operation (
     id                    uuid        PRIMARY KEY,
-    tenant_id             uuid        NOT NULL,
-    site_id               uuid        NOT NULL,
-    wo_id                 uuid        NOT NULL REFERENCES work_order(id),
-    routing_operation_id  uuid        REFERENCES routing_operation(id),  -- 복사 원본
-    op_seq                integer     NOT NULL,
-    operation_id          uuid        NOT NULL REFERENCES operation(id),
-    work_center_id        uuid        NOT NULL REFERENCES work_center(id),
-    equipment_id          uuid        REFERENCES equipment(id),          -- 배정 설비 (계획)
-    assigned_worker_ids   uuid[]      NOT NULL DEFAULT '{}',             -- 배정 작업자 (계획, worker.id)
-    lot_policy            varchar(10) NOT NULL DEFAULT 'KEEP',
-    allow_split           boolean     NOT NULL DEFAULT true,
-    allow_merge           boolean     NOT NULL DEFAULT false,
-    is_receipt_point      boolean     NOT NULL DEFAULT false,
-    qc_required           boolean     NOT NULL DEFAULT false,
-    op_uom_id             uuid        REFERENCES uom(id),                -- NULL = 품목 기준 단위
-    receipt_location_id   uuid        REFERENCES location(id),           -- 입고점 공정의 생산입고 위치
-    status                varchar(20) NOT NULL DEFAULT 'WAITING',
-    in_qty                qty_t       NOT NULL DEFAULT 0,
-    good_qty              qty_t       NOT NULL DEFAULT 0,
-    defect_qty            qty_t       NOT NULL DEFAULT 0,
-    started_at            timestamptz,
-    completed_at          timestamptz,
-    ext                   jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at            timestamptz NOT NULL DEFAULT now(),
-    created_by            uuid        NOT NULL,
-    updated_at            timestamptz NOT NULL DEFAULT now(),
-    updated_by            uuid        NOT NULL,
-    version               integer     NOT NULL DEFAULT 0,
+    tenant_id             uuid NOT NULL,
+    site_id               uuid NOT NULL,
+    wo_id                 uuid NOT NULL,
+    routing_operation_id  uuid,  -- 복사 원본
+    op_seq                int NOT NULL,
+    operation_id          uuid NOT NULL,
+    work_center_id        uuid NOT NULL,
+    equipment_id          uuid,          -- 배정 설비 (계획)
+    assigned_worker_ids   json NOT NULL DEFAULT '[]',             -- 배정 작업자 (계획, worker.id)
+    lot_policy            varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'KEEP',
+    allow_split           boolean NOT NULL DEFAULT true,
+    allow_merge           boolean NOT NULL DEFAULT false,
+    is_receipt_point      boolean NOT NULL DEFAULT false,
+    qc_required           boolean NOT NULL DEFAULT false,
+    op_uom_id             uuid,                -- NULL = 품목 기준 단위
+    receipt_location_id   uuid,           -- 입고점 공정의 생산입고 위치
+    status                varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'WAITING',
+    in_qty                decimal(18,6) NOT NULL DEFAULT 0,
+    good_qty              decimal(18,6) NOT NULL DEFAULT 0,
+    defect_qty            decimal(18,6) NOT NULL DEFAULT 0,
+    started_at            datetime(6),
+    completed_at          datetime(6),
+    ext                   json NOT NULL DEFAULT '{}',
+    created_at            datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by            uuid NOT NULL,
+    updated_at            datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by            uuid NOT NULL,
+    version               int NOT NULL DEFAULT 0,
     CONSTRAINT uq_wo_operation_seq UNIQUE (wo_id, op_seq),
     CONSTRAINT ck_wo_operation_status CHECK (status IN ('WAITING','IN_PROGRESS','COMPLETED')),
     CONSTRAINT ck_wo_operation_policy CHECK (lot_policy IN ('KEEP','NEW_LOT')),
-    CONSTRAINT ck_wo_operation_qty CHECK (in_qty >= 0 AND good_qty >= 0 AND defect_qty >= 0)
-);
+    CONSTRAINT ck_wo_operation_qty CHECK (in_qty >= 0 AND good_qty >= 0 AND defect_qty >= 0),
+    CONSTRAINT fk_wo_operation_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
+    CONSTRAINT fk_wo_operation_routing_operation_id FOREIGN KEY (routing_operation_id) REFERENCES routing_operation(id),
+    CONSTRAINT fk_wo_operation_operation_id FOREIGN KEY (operation_id) REFERENCES operation(id),
+    CONSTRAINT fk_wo_operation_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
+    CONSTRAINT fk_wo_operation_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
+    CONSTRAINT fk_wo_operation_op_uom_id FOREIGN KEY (op_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_wo_operation_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_wo_operation_wc ON wo_operation (tenant_id, site_id, work_center_id, status);
-SELECT enable_tenant_rls('wo_operation');
 
 -- ===== 작업지시 자재 (BOM 스냅샷 + 소요량) =====
 CREATE TABLE wo_material (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL,
-    wo_id               uuid        NOT NULL REFERENCES work_order(id),
-    line_no             integer     NOT NULL,
-    bom_line_id         uuid        REFERENCES bom_line(id),            -- 복사 원본 (재작업 줄은 NULL)
-    item_id             uuid        NOT NULL REFERENCES item(id),
-    bom_base_qty        qty_t       NOT NULL DEFAULT 1,                 -- BOM 헤더 기준 수량
-    qty_per             qty_t       NOT NULL,                           -- 기준 수량당 소요량 (uom_id 단위)
-    uom_id              uuid        NOT NULL REFERENCES uom(id),        -- BOM 라인 단위
-    loss_rate           rate_t      NOT NULL DEFAULT 0,
-    op_seq              integer     NOT NULL,                           -- 투입 공정 (BOM 지정 없으면 첫 공정)
-    consumption_method  varchar(10) NOT NULL DEFAULT 'SCAN',
-    base_uom_id         uuid        NOT NULL REFERENCES uom(id),        -- 자재 기준 단위 스냅샷
-    required_qty        qty_t       NOT NULL,                           -- 소요량 (자재 기준 단위)
-    requested_qty       qty_t       NOT NULL DEFAULT 0,
-    issued_qty          qty_t       NOT NULL DEFAULT 0,
-    consumed_qty        qty_t       NOT NULL DEFAULT 0,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,       -- 2차 대체 자재 등
-    created_at          timestamptz NOT NULL DEFAULT now(),
-    created_by          uuid        NOT NULL,
-    updated_at          timestamptz NOT NULL DEFAULT now(),
-    updated_by          uuid        NOT NULL,
-    version             integer     NOT NULL DEFAULT 0,
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    wo_id               uuid NOT NULL,
+    line_no             int NOT NULL,
+    bom_line_id         uuid,            -- 복사 원본 (재작업 줄은 NULL)
+    item_id             uuid NOT NULL,
+    bom_base_qty        decimal(18,6) NOT NULL DEFAULT 1,                 -- BOM 헤더 기준 수량
+    qty_per             decimal(18,6) NOT NULL,                           -- 기준 수량당 소요량 (uom_id 단위)
+    uom_id              uuid NOT NULL,        -- BOM 라인 단위
+    loss_rate           decimal(7,4) NOT NULL DEFAULT 0,
+    op_seq              int NOT NULL,                           -- 투입 공정 (BOM 지정 없으면 첫 공정)
+    consumption_method  varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'SCAN',
+    base_uom_id         uuid NOT NULL,        -- 자재 기준 단위 스냅샷
+    required_qty        decimal(18,6) NOT NULL,                           -- 소요량 (자재 기준 단위)
+    requested_qty       decimal(18,6) NOT NULL DEFAULT 0,
+    issued_qty          decimal(18,6) NOT NULL DEFAULT 0,
+    consumed_qty        decimal(18,6) NOT NULL DEFAULT 0,
+    ext                 json NOT NULL DEFAULT '{}',       -- 2차 대체 자재 등
+    created_at          datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by          uuid NOT NULL,
+    updated_at          datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by          uuid NOT NULL,
+    version             int NOT NULL DEFAULT 0,
     CONSTRAINT uq_wo_material_line UNIQUE (wo_id, line_no),
     CONSTRAINT ck_wo_material_method CHECK (consumption_method IN ('SCAN','BACKFLUSH')),
     CONSTRAINT ck_wo_material_qty CHECK (qty_per > 0 AND bom_base_qty > 0 AND required_qty >= 0
-        AND requested_qty >= 0 AND loss_rate >= 0)
-);
+        AND requested_qty >= 0 AND loss_rate >= 0),
+    CONSTRAINT fk_wo_material_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
+    CONSTRAINT fk_wo_material_bom_line_id FOREIGN KEY (bom_line_id) REFERENCES bom_line(id),
+    CONSTRAINT fk_wo_material_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_wo_material_uom_id FOREIGN KEY (uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_wo_material_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_wo_material_item ON wo_material (tenant_id, site_id, item_id);
 CREATE INDEX ix_wo_material_wo_op ON wo_material (wo_id, op_seq);
-SELECT enable_tenant_rls('wo_material');
 
 -- ===== 작업지시 상태 이력 (불변) =====
 CREATE TABLE wo_status_history (
     id            uuid        PRIMARY KEY,
-    tenant_id     uuid        NOT NULL,
-    site_id       uuid        NOT NULL,
-    wo_id         uuid        NOT NULL REFERENCES work_order(id),
-    from_status   varchar(20),
-    to_status     varchar(20) NOT NULL,
-    reason_code   varchar(30),
+    tenant_id     uuid NOT NULL,
+    site_id       uuid NOT NULL,
+    wo_id         uuid NOT NULL,
+    from_status   varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    to_status     varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    reason_code   varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     memo          text,
-    ref_doc_type  varchar(30),            -- WIP_OP_RECORD / QC_DISPOSITION / ERP_JOB ...
+    ref_doc_type  varchar(30) CHARACTER SET ascii COLLATE ascii_bin,            -- WIP_OP_RECORD / QC_DISPOSITION / ERP_JOB ...
     ref_doc_id    uuid,
-    changed_at    timestamptz NOT NULL DEFAULT now(),
-    changed_by    uuid        NOT NULL,
+    changed_at    datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    changed_by    uuid NOT NULL,
     CONSTRAINT ck_wo_status_history_to CHECK (to_status IN
-        ('PLANNED','RELEASED','IN_PROGRESS','COMPLETED','CLOSED','ON_HOLD','CANCELLED'))
-);
+        ('PLANNED','RELEASED','IN_PROGRESS','COMPLETED','CLOSED','ON_HOLD','CANCELLED')),
+    CONSTRAINT fk_wo_status_history_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_wo_status_history_wo ON wo_status_history (wo_id, changed_at);
-SELECT enable_tenant_rls('wo_status_history');
 
 -- ===== 자재 요청 =====
 CREATE TABLE material_request (
     id              uuid        PRIMARY KEY,
-    tenant_id       uuid        NOT NULL,
-    site_id         uuid        NOT NULL,
-    mr_no           varchar(50) NOT NULL,
-    wo_id           uuid        NOT NULL REFERENCES work_order(id),
-    to_location_id  uuid        NOT NULL REFERENCES location(id),
-    need_by_at      timestamptz,
-    status          varchar(20) NOT NULL DEFAULT 'REQUESTED',
-    requested_at    timestamptz NOT NULL DEFAULT now(),
-    requested_by    uuid        NOT NULL,
-    cancelled_at    timestamptz,
+    tenant_id       uuid NOT NULL,
+    site_id         uuid NOT NULL,
+    mr_no           varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    wo_id           uuid NOT NULL,
+    to_location_id  uuid NOT NULL,
+    need_by_at      datetime(6),
+    status          varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'REQUESTED',
+    requested_at    datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    requested_by    uuid NOT NULL,
+    cancelled_at    datetime(6),
     cancelled_by    uuid,
     cancel_reason   varchar(30),
     memo            text,
-    ext             jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at      timestamptz NOT NULL DEFAULT now(),
-    created_by      uuid        NOT NULL,
-    updated_at      timestamptz NOT NULL DEFAULT now(),
-    updated_by      uuid        NOT NULL,
-    version         integer     NOT NULL DEFAULT 0,
+    ext             json NOT NULL DEFAULT '{}',
+    created_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by      uuid NOT NULL,
+    updated_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by      uuid NOT NULL,
+    version         int NOT NULL DEFAULT 0,
     CONSTRAINT uq_material_request_no UNIQUE (tenant_id, site_id, mr_no),
-    CONSTRAINT ck_material_request_status CHECK (status IN ('REQUESTED','PARTIAL','FULFILLED','CANCELLED'))
-);
-CREATE INDEX ix_material_request_wo   ON material_request (wo_id);
-CREATE INDEX ix_material_request_open ON material_request (tenant_id, site_id, to_location_id, need_by_at)
-    WHERE status IN ('REQUESTED','PARTIAL');
-SELECT enable_tenant_rls('material_request');
+    CONSTRAINT ck_material_request_status CHECK (status IN ('REQUESTED','PARTIAL','FULFILLED','CANCELLED')),
+    CONSTRAINT fk_material_request_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
+    CONSTRAINT fk_material_request_to_location_id FOREIGN KEY (to_location_id) REFERENCES location(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_material_request_wo ON material_request (wo_id);
+CREATE INDEX ix_material_request_open ON material_request (tenant_id, site_id, to_location_id, need_by_at);
 
 -- ===== 자재 요청 행 =====
 CREATE TABLE material_request_line (
     id               uuid        PRIMARY KEY,
-    tenant_id        uuid        NOT NULL,
-    site_id          uuid        NOT NULL,
-    mr_id            uuid        NOT NULL REFERENCES material_request(id),
-    line_no          integer     NOT NULL,
-    wo_material_id   uuid        NOT NULL REFERENCES wo_material(id),
-    item_id          uuid        NOT NULL REFERENCES item(id),
-    base_uom_id      uuid        NOT NULL REFERENCES uom(id),
-    requested_qty    qty_t       NOT NULL,          -- 자재 기준 단위
-    fulfilled_qty    qty_t       NOT NULL DEFAULT 0, -- StockMoved 누적 (초과 불출 허용)
-    cancelled_qty    qty_t       NOT NULL DEFAULT 0,
-    input_uom_id     uuid        REFERENCES uom(id),
-    input_qty        qty_t,
-    created_at       timestamptz NOT NULL DEFAULT now(),
-    created_by       uuid        NOT NULL,
-    updated_at       timestamptz NOT NULL DEFAULT now(),
-    updated_by       uuid        NOT NULL,
-    version          integer     NOT NULL DEFAULT 0,
+    tenant_id        uuid NOT NULL,
+    site_id          uuid NOT NULL,
+    mr_id            uuid NOT NULL,
+    line_no          int NOT NULL,
+    wo_material_id   uuid NOT NULL,
+    item_id          uuid NOT NULL,
+    base_uom_id      uuid NOT NULL,
+    requested_qty    decimal(18,6) NOT NULL,          -- 자재 기준 단위
+    fulfilled_qty    decimal(18,6) NOT NULL DEFAULT 0, -- StockMoved 누적 (초과 불출 허용)
+    cancelled_qty    decimal(18,6) NOT NULL DEFAULT 0,
+    input_uom_id     uuid,
+    input_qty        decimal(18,6),
+    created_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by       uuid NOT NULL,
+    updated_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by       uuid NOT NULL,
+    version          int NOT NULL DEFAULT 0,
     CONSTRAINT uq_material_request_line UNIQUE (mr_id, line_no),
     CONSTRAINT ck_material_request_line_qty CHECK (requested_qty > 0 AND fulfilled_qty >= 0
-        AND cancelled_qty >= 0 AND cancelled_qty <= requested_qty)
-);
+        AND cancelled_qty >= 0 AND cancelled_qty <= requested_qty),
+    CONSTRAINT fk_material_request_line_mr_id FOREIGN KEY (mr_id) REFERENCES material_request(id),
+    CONSTRAINT fk_material_request_line_wo_material_id FOREIGN KEY (wo_material_id) REFERENCES wo_material(id),
+    CONSTRAINT fk_material_request_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_material_request_line_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_material_request_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_material_request_line_wm ON material_request_line (wo_material_id);
-SELECT enable_tenant_rls('material_request_line');
 ```
 
 ---
@@ -937,7 +959,7 @@ SELECT enable_tenant_rls('material_request_line');
 | TS-WO-26 | `QcDispositionDecided`(REWORK) 수신 | source REWORK, `parent_wo_id`·`rework_lot_id` 기록, PLANNED. 같은 이벤트 재수신 시 추가 생성 없음 |
 | TS-WO-27 | 재작업 지시 확정 | `wo_material` 1줄(재작업 품목, SCAN, `required_qty = plan_qty`) |
 | TS-WO-28 | 현장 작업 목록(라인 L1) | RELEASED·IN_PROGRESS·ON_HOLD만, 우선순위 순, 1초 이내 |
-| TS-WO-29 | 다른 테넌트 지시 조회 | RLS로 0건 |
+| TS-WO-29 | 다른 테넌트 지시 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건 |
 | TS-WO-30 | 확정 후 수량 48 → 60 변경 | `required_qty` 재계산, 감사로그, `WorkOrderStatusChanged(UPDATED)` |
 
 ---
@@ -961,3 +983,4 @@ SELECT enable_tenant_rls('material_request_line');
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. 업무흐름도 v0.1 작업지시 장표와 SPEC-LOT-001 공정 정책을 WO 파트로 재구성, 스냅샷 시점을 확정 시점으로 정함 |
+| v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |

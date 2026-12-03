@@ -3,10 +3,10 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | DOC-ENV-MARIADB |
-| 버전 | v1.0.1 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 검증 환경 | MariaDB **10.11.14** (Ubuntu 24.04). 이 문서의 측정 결과는 모두 이 환경에서 실제로 실행해 확인한 값이다 |
-| PPT | [06_MariaDB_다국어_환경설정_v1.0.1.pptx](./06_MariaDB_다국어_환경설정_v1.0.1.pptx) |
+| PPT | [06_MariaDB_다국어_환경설정_v1.1.pptx](./06_MariaDB_다국어_환경설정_v1.1.pptx) |
 | 함께 쓰는 파일 | [mariadb-i18n.cnf](./mariadb-i18n.cnf) (권장 서버 설정) · [mariadb-i18n-verify.sql](./mariadb-i18n-verify.sql) (환경 점검 스크립트) |
 | 관련 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) §4.6 다국어 · [01 개발범위 정의서](../01_개발범위/01_개발범위_정의서.md) 결정 D-TEC-03 |
 
@@ -257,8 +257,8 @@ LEFT JOIN i18n_text s ON s.tenant_id = i.tenant_id AND s.entity_type='ITEM'
 | 상태·유형 값(영문 대문자) | `VARCHAR(20)` + `ascii_bin` |
 | `{대상}_name` | `VARCHAR(200)` + `utf8mb4_unicode_ci` |
 | 번역 `i18n_text.value` | `VARCHAR(1000)` + `utf8mb4_unicode_ci` |
-| `ext jsonb` | `JSON` |
-| `{의미}_at timestamptz` | `DATETIME(6)` (UTC) |
+| `ext json` | `JSON` |
+| `{의미}_at datetime(6)` | `DATETIME(6)` (UTC) |
 
 ---
 
@@ -328,22 +328,30 @@ mariadb --default-character-set=utf8mb4 -u root -p < docs/06_환경설정/mariad
 
 ---
 
-## 12. 현재 문서와의 차이와 후속 작업
+## 12. DDL 변환 결과 (MariaDB 기준으로 바꾼 항목)
 
-현재 03 전체 운영명세서, 05 파트별 운영명세서의 DDL, `docs/dev/schema.sql`은 **PostgreSQL 16 기준**이다(결정 D-TEC-03의 권장안). 사용 DB가 MariaDB로 정해지면 아래가 바뀐다.
+03 전체 운영명세서, 05 파트별 운영명세서 §14의 DDL, `docs/dev/schema.sql`은 **MariaDB 10.11 기준**이다. MariaDB 10.11.14에서 9개 파트 전체를 실행해 확인했다(테이블 75, 외래 키 212, CHECK 294, 트리거 9, 프로시저 1, 시드 데이터 입력). 설계 단계의 일부 구문은 MariaDB에 없어 아래처럼 바꿨다.
 
-| PostgreSQL 기능 (현재 문서) | MariaDB |
+| 설계 구문 | MariaDB에서 쓰는 방식 |
 |---|---|
-| 고객사별 행 격리 RLS (`enable_tenant_rls`) | **없음.** 응용 프로그램이 모든 쿼리에 `tenant_id`를 강제하거나, 뷰·접속 계정으로 대체. **가장 큰 설계 변경** |
-| `timestamptz`, `jsonb`, `text[]` | `DATETIME(6)`(UTC), `JSON`, 배열은 `JSON` 또는 하위 테이블 |
-| 조건부 인덱스 (`WHERE …`) | 지원하지 않음. 생성 컬럼(generated column)으로 우회 |
-| `CREATE DOMAIN` (`qty_t` 등) | 컬럼에 직접 `DECIMAL(18,6)` |
-| `ON CONFLICT` | `ON DUPLICATE KEY UPDATE` |
-| `SKIP LOCKED`(이벤트 발행기) | 10.6 이상 지원 |
-| 재귀 조회(추적) | 10.2.2 이상 지원 |
-| `UNIQUE NULLS NOT DISTINCT` | 지원하지 않음. 생성 컬럼 등으로 우회 |
+| 고객사별 행 격리(RLS) | **DB에 없음.** 저장소 기반 클래스가 모든 쿼리에 `tenant_id` 조건을 강제(SPEC-PLT §4.1, 코드 생성 가이드 §9.4). **가장 큰 설계 변경** |
+| 시각·JSON·배열 | `DATETIME(6)`(UTC), `JSON`, 배열은 JSON 배열(GIN 인덱스 없음 → `JSON_CONTAINS` 전체 검사) |
+| 컬럼 정의 안의 `REFERENCES` | MariaDB가 **조용히 무시**하므로 항상 `CONSTRAINT … FOREIGN KEY`로 쓴다 |
+| 조건부 유일 인덱스 (`WHERE …`) | 보이지 않는 생성 열(`… AS (IF(조건, 키, NULL)) PERSISTENT INVISIBLE`)에 `UNIQUE` |
+| NULL을 같은 값으로 보는 유일 키 | 생성 열이 `IFNULL(CAST(컬럼 AS CHAR),'~')`를 이어 붙인 키 문자열에 `UNIQUE` |
+| 조건부 일반 인덱스 | 조건 없이 같은 컬럼으로 생성 |
+| 공통 도메인 타입 (수량·계수·비율·코드) | 컬럼마다 직접 `DECIMAL(18,6)` 등 |
+| 함수 인덱스 (`lower(login_id)`) | 컬럼 정렬 규칙 `utf8mb4_unicode_nopad_ci`로 대체 |
+| 정규식 CHECK | `col REGEXP '…'` (문자열 안의 `\`는 두 번 쓴다) |
+| 불변 테이블 트리거 | `BEFORE UPDATE`·`BEFORE DELETE` 트리거를 따로 만들고 `SIGNAL SQLSTATE '45000'` |
+| 추적 함수 | `lot_trace` 프로시저(재귀 CTE, 경로 문자열 + `FIND_IN_SET`로 순환 방지) |
+| 중복 무시·갱신 | `INSERT IGNORE`, `ON DUPLICATE KEY UPDATE … RETURNING`(10.5+) — 채번에서 확인 |
+| 행 잠금 건너뛰기(이벤트 발행기) | `FOR UPDATE SKIP LOCKED` (10.6+) |
+| 기간 겹침 배타 제약 | 없음 → 응용 프로그램이 검증(BR-MD-08, BR-UOM-10) |
 
-**후속 작업**: ① 결정 D-TEC-03을 MariaDB로 기록 ② 03 §4.1·§4.3의 격리·공통 타입 규칙 수정 ③ 9개 파트 DDL을 MariaDB용으로 변환하고 실제 MariaDB에서 실행 검증 ④ 문서 버전 갱신.
+**실행 시 확인한 동작**: 시스템 행(`tenant_id` NULL) 중복 역할 코드는 유일 키 위반, 소문자 테넌트 코드와 지원하지 않는 기본 언어는 CHECK 위반, `audit_log` UPDATE·DELETE는 트리거 거부, 시스템 단위 코드와 같은 고객사 단위는 트리거 거부, 채번 `ON DUPLICATE KEY UPDATE … RETURNING`은 1·2로 증가, 중복 `INSERT IGNORE`는 영향 행 0, `lot_trace` 정·역방향·순환 방지·잘못된 방향 오류.
+
+**아직 확인하지 않은 것**: 대용량 성능(생성 열 유일 키, `JSON_CONTAINS` 전체 검사), 10.11 외 버전(OI-ENV-01), 드라이버별 `DELIMITER` 처리(응용 마이그레이션 도구는 트리거·프로시저를 문장 단위로 따로 실행해야 한다).
 
 ## 13. 미결 사항
 
@@ -363,3 +371,4 @@ mariadb --default-character-set=utf8mb4 -u root -p < docs/06_환경설정/mariad
 |---|---|---|
 | v1.0 | 2026-12-03 | 최초 작성. MariaDB 10.11.14에서 문자 집합·정렬 규칙·인덱스 한계·접속·CSV·덤프를 실제 실행해 검증하고 서버 설정 파일, 점검 스크립트(20항목)와 함께 정리 |
 | v1.0.1 | 2026-12-03 | Python(PyMySQL 2.2.8, Python 3.13) 접속 설정을 실행해 확인 |
+| v1.1 | 2026-12-03 | §12를 'DDL 변환 결과'로 전면 개정: 9개 파트 DDL을 MariaDB 10.11.14에서 실행 검증(테이블 75, 외래 키 212, 트리거 9, 프로시저 1), 바꾼 구문과 미확인 사항 정리 |

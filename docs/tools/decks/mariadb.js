@@ -224,7 +224,7 @@ const Cc = "03 MES 다국어 구조 적용";
 }
 
 // ======================================================================
-section("04", "점검 · 오류 · 후속 작업", "환경 점검 스크립트, 자주 나는 오류,\nPostgreSQL 기준 문서와의 차이");
+section("04", "점검 · 오류 · 후속 작업", "환경 점검 스크립트, 자주 나는 오류,\nDDL 변환 결과(MariaDB로 바꾼 항목)");
 const D = "04 점검 · 오류 · 후속 작업";
 {
   const s = content("환경 점검 스크립트: 20개 항목", D);
@@ -258,20 +258,21 @@ const D = "04 점검 · 오류 · 후속 작업";
   s.addNotes("실제로 나온 오류 번호와 메시지입니다.");
 }
 {
-  const s = content("PostgreSQL 기준 문서와의 차이와 후속 작업", D);
-  box(s, [{ text: "현재 문서  ", options: { bold: true, color: C.accent2 } }, { text: "03 전체 운영명세서, 05 파트별 DDL, docs/dev/schema.sql은 PostgreSQL 16 기준입니다. MariaDB로 정해지면 아래가 바뀝니다." }], 0.5, TOP, 12.33, 0.65, "key", { size: 12.5, align: "left", margin: 12 });
+  const s = content("DDL 변환 결과: MariaDB로 바꾼 항목", D);
+  box(s, [{ text: "확인  ", options: { bold: true, color: C.accent2 } }, { text: "03 전체 운영명세서, 05 파트별 DDL(§14), docs/dev/schema.sql은 MariaDB 10.11 기준이며 9개 파트를 실제 실행해 확인했습니다 (테이블 75 · 외래 키 212 · 트리거 9 · 프로시저 1)." }], 0.5, TOP, 12.33, 0.65, "key", { size: 12.5, align: "left", margin: 12 });
   table(s, [
-    ["PostgreSQL 기능 (현재 문서)", "MariaDB"],
-    ["고객사별 행 격리 RLS", "없음 → 응용 프로그램이 tenant_id 강제, 또는 뷰·접속 계정 (가장 큰 설계 변경)"],
-    ["timestamptz · jsonb · text[]", "DATETIME(6)(UTC) · JSON · 배열은 JSON 또는 하위 테이블"],
-    ["조건부 인덱스 · UNIQUE NULLS NOT DISTINCT", "미지원 → 생성 컬럼으로 우회"],
-    ["CREATE DOMAIN (qty_t 등)", "컬럼에 직접 DECIMAL(18,6)"],
-    ["ON CONFLICT", "ON DUPLICATE KEY UPDATE"],
-    ["SKIP LOCKED · 재귀 조회", "10.6 이상 · 10.2.2 이상 지원"],
-  ], 0.5, TOP + 0.85, [4.4, 7.93], { size: 11.5, hsize: 12, rowH: 0.5, boldFirst: true, name: "pgdiff" });
-  const F = ["결정 D-TEC-03을 MariaDB로 기록", "03 기준 문서의 격리·공통 타입 규칙 수정", "9개 파트 DDL을 MariaDB용으로 변환·실행 검증", "문서 버전 갱신"];
-  F.forEach((t, i) => { const x = 0.5 + i * 3.1; box(s, `${i + 1}  ${t}`, x, TOP + 4.6, 2.95, 0.75, "soft", { size: 11, align: "left", margin: 8 }); });
-  s.addNotes("DB 변경은 문서 전체에 영향을 줍니다. 특히 RLS가 없다는 점이 보안 설계를 바꿉니다. 지금 이 문서는 다국어 설정만 다루고, DDL 변환은 별도 작업입니다.");
+    ["설계 구문", "MariaDB에서 쓰는 방식"],
+    ["고객사별 행 격리 (RLS)", "DB에 없음 → 저장소 기반 클래스가 tenant_id 조건 강제 (가장 큰 설계 변경)"],
+    ["컬럼 정의 안의 REFERENCES", "MariaDB가 무시함 → CONSTRAINT … FOREIGN KEY로 작성"],
+    ["조건부 유일 인덱스 · NULL 같은 값 유일 키", "보이지 않는 생성 열(INVISIBLE)에 UNIQUE"],
+    ["시각 · JSON · 배열", "DATETIME(6)(UTC) · JSON · JSON 배열 (GIN 인덱스 없음)"],
+    ["도메인 타입 · 함수 인덱스", "컬럼에 직접 DECIMAL(18,6) · 로그인 ID는 unicode_nopad_ci 정렬"],
+    ["불변 테이블 · 추적 함수", "UPDATE/DELETE 분리 트리거(SIGNAL) · lot_trace 프로시저(재귀 CTE)"],
+    ["중복 무시 · 채번 · 행 잠금", "INSERT IGNORE · ON DUPLICATE KEY UPDATE … RETURNING · SKIP LOCKED"],
+  ], 0.5, TOP + 0.85, [4.4, 7.93], { size: 11.5, hsize: 12, rowH: 0.5, boldFirst: true, name: "ddl changes" });
+  const F = ["아직 미확인: 대용량 성능", "생성 열 유일 키 · JSON_CONTAINS 전체 검사", "10.11 외 버전 (OI-ENV-01)", "마이그레이션 도구의 DELIMITER 처리"];
+  F.forEach((t, i) => { const x = 0.5 + i * 3.1; box(s, t, x, TOP + 4.6, 2.95, 0.75, "soft", { size: 11, align: "left", margin: 8 }); });
+  s.addNotes("DDL은 MariaDB 10.11에서 실제로 실행해 확인했습니다. 특히 RLS가 없다는 점이 보안 설계를 바꿔, 저장소 기반 클래스가 tenant_id를 강제합니다. 대용량 성능과 다른 버전은 아직 확인하지 못했습니다.");
 }
 {
   const s = content("미결 사항", D);

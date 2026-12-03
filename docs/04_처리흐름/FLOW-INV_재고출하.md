@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-INV |
-| 버전 | v1.0 |
+| 버전 | v1.0.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-INV 재고·출하 운영명세서](../05_파트명세/SPEC-INV_재고출하.md) |
@@ -499,7 +499,7 @@ sequenceDiagram
 ```mermaid
 flowchart TD
     A["배치 시작 또는 수동 실행"] --> B["테넌트 목록 순회"]
-    B --> C["app.tenant_id 설정"]
+    B --> C["요청 컨텍스트에 테넌트 설정"]
     C --> D["REPEATABLE READ 읽기 전용 스냅샷 시작"]
     D --> E["C1 lot.qty와 잔량 합계"]
     E --> F["C2 잔량과 트랜잭션 누적"]
@@ -523,7 +523,7 @@ flowchart TD
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
 | 1 | 대상 테넌트·사이트 결정 (수동 실행은 site 지정 가능, 생략 시 테넌트 전체) | INV | PLT-E003 |
-| 2 | 테넌트별 `app.tenant_id` 설정, `REPEATABLE READ` 읽기 전용 스냅샷 | PLT 파이프라인 | – |
+| 2 | 테넌트별 요청 컨텍스트 설정, `REPEATABLE READ` 읽기 전용 스냅샷(`START TRANSACTION WITH CONSISTENT SNAPSHOT`) | PLT 파이프라인 | – |
 | 3 | C1: STOCK 단계 LOT의 `lot.qty` ≠ 잔량 합계 (BR-INV-03) | `lot`, `inventory_balance` | – |
 | 4 | C2: 잔량 ≠ 트랜잭션 `qty_delta` 누적, 한쪽만 있는 키 포함 (BR-INV-03) | `inventory_balance`, `inventory_txn` | – |
 | 5 | C3: 이중 단위 `qty2` ≠ `qty2_delta` 누적 (BR-UOM-09) | 위와 같음 | – |
@@ -571,7 +571,7 @@ flowchart TD
     J -->|아니오| E6["LOT-E002 또는 INV-E018"]
     J -->|예| K{"9 역분개 원본 유효?"}
     K -->|아니오| E7["INV-E010"]
-    K -->|예| L["잔량 행 INSERT ON CONFLICT DO NOTHING"]
+    K -->|예| L["잔량 행 INSERT IGNORE"]
     L --> M["잔량 행 id 오름차순 FOR UPDATE"]
     M --> N["이중 단위 qty2 결정"]
     N --> O["잔량 갱신 - qty와 qty2 증감"]
@@ -592,7 +592,7 @@ flowchart TD
 |---|---|---|
 | 1 | 검증 1~4를 잠금 없이 수행: txns 1건 이상·유형·`qty_delta ≠ 0`, 유형별 부호(역분개는 반대), MOV·STS 짝 합계 0, 로케이션 사이트 소속·활성(창고는 로케이션에서 결정) | PLT-E010, INV-E016, INV-E003 |
 | 2 | **LOT 잠금**: 관련 `lot_id`를 오름차순 정렬해 `FOR UPDATE`. 이어서 LOT 존재·품목 일치, `stage = STOCK`, (+)트랜잭션은 종료 LOT 아님·재고 상태 = LOT 상태(STS·역분개 제외), 역분개 원본 검증 | PLT-E014, LOT-E001, INV-E004, INV-E017, LOT-E002, INV-E018, INV-E010 |
-| 3 | **잔량 행 준비**: 재고 키 정렬 순으로 `INSERT ... ON CONFLICT (tenant_id, site_id, location_id, lot_id, stock_status) DO NOTHING` 한 뒤, 해당 행을 id 오름차순으로 `FOR UPDATE`. 같은 LOT의 잔량은 LOT 잠금 보유자만 바꾸므로 잔량 행끼리 교착이 없다 | PLT-E014 |
+| 3 | **잔량 행 준비**: 재고 키 정렬 순으로 `INSERT IGNORE`(재고 키 유일 인덱스로 중복 무시) 한 뒤, 해당 행을 id 오름차순으로 `FOR UPDATE`. 같은 LOT의 잔량은 LOT 잠금 보유자만 바꾸므로 잔량 행끼리 교착이 없다 | PLT-E014 |
 | 4 | **이중 단위 `qty2` 결정**: 입력이 있으면 그대로, (−)행은 `UomService.proportionalQty2`(잔량 전부면 −`balance.qty2`), MOV·STS (+)행은 짝 (−)행의 반대 값, RCV·PRD·ADJ(+)에서 입력이 없으면 `qtyDelta × cw_expected_factor`(추정, 경고). 비이중 단위 품목에 `qty2` 있으면 오류 | INV-E016 |
 | 5 | **잔량 갱신**: `qty += qtyDelta`, `qty2 += qty2Delta`, `last_txn_at = now()` | – |
 | 6 | **음수 검사**: `qty < 0`이면 `{lotNo, location, balanceQty, requested}`와 함께 오류. `qty = 0`이면 `qty2 = 0`으로 정리(BR-UOM-09) | INV-E006 |
@@ -617,7 +617,7 @@ sequenceDiagram
     P->>P: 검증 1~4 (잠금 없음)
     P->>DB: lot FOR UPDATE (id 오름차순)
     P->>P: 검증 5~9 (stage, 상태, 역분개)
-    P->>DB: balance INSERT ON CONFLICT DO NOTHING
+    P->>DB: balance INSERT IGNORE
     P->>DB: balance FOR UPDATE (id 오름차순)
     P->>U: proportionalQty2 (필요 시)
     P->>DB: balance 갱신, 음수 검사
@@ -634,3 +634,4 @@ sequenceDiagram
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
+| v1.0.1 | 2026-12-03 | PostgreSQL 전용 표현(ON CONFLICT, set_config, RLS 등)을 MariaDB 기준(INSERT IGNORE, ON DUPLICATE KEY UPDATE, 요청 컨텍스트)으로 정정 |

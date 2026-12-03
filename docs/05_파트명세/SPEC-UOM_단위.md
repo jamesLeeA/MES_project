@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-UOM |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-UOM 단위 처리흐름](../04_처리흐름/FLOW-UOM_단위.md) |
@@ -13,7 +13,7 @@
 > 표기 규칙
 > - 환산 계수는 **"1 대상 단위 = f × 기준 단위"** 방향으로 적는다. 예: `1 BOX = 24 EA` → f = 24.
 > - 수량은 `Quantity(value, uom)`로 적는다. 예: `Quantity(2, BOX)`.
-> - DDL은 PostgreSQL 16 기준. 공통 도메인 `qty_t`, `factor_t`, `rate_t`, `code_t`와 RLS 함수는 PLT가 만든다.
+> - DDL은 MariaDB 10.11 기준. 수량·계수·비율·코드 컬럼 규칙(DECIMAL, 코드 정렬 규칙)은 PLT §14.1을 따른다.
 
 ---
 
@@ -77,7 +77,7 @@
 | P-01 | **저장은 항상 품목 기준 단위**. 입력 단위·입력 수량은 원본으로 함께 저장(`input_uom_id`, `input_qty`) | 집계 단순화, 감사·ERP 회신 |
 | P-02 | 단위는 **차원**을 가진다. 같은 차원은 공통 계수로, 다른 차원은 품목·LOT·파생 환산으로만 바꾼다 | EA → KG 1:1 같은 잘못된 환산 방지 |
 | P-03 | 환산 계수 조회 순서는 **LOT → 품목 → 공통 → 같은 차원 품목 단위 경유 → 파생** | 가장 구체적인 값 우선 |
-| P-04 | 수량은 float 금지, **고정 소수(numeric·Decimal)**로 계산·저장 | 반올림 오차 방지 |
+| P-04 | 수량은 float 금지, **고정 소수(DECIMAL·Decimal)**로 계산·저장 | 반올림 오차 방지 |
 | P-05 | 프로그램에서 수량은 **값 + 단위(`Quantity`)**로만 주고받는다 | 단위 누락 버그 방지 |
 | P-06 | 고정 비율로 환산되지 않는 품목은 **이중 단위**로 실측값을 함께 저장 | 원단, 정유, 육가공 |
 | P-07 | 단위 코드는 내부 코드, 국제 표준 코드(UN/ECE Rec 20)는 매핑 컬럼. 이름은 다국어 | ERP·EDI, 다국어 |
@@ -441,7 +441,7 @@ convert(qty, fromUom, toUom, ctx{itemId?, lotId?, asOfDate?}) -> Quantity
        ⑤ DerivedConversionProvider(itemId, lotId, u, B) 가 값을 줌 → 사용
        ⑥ 없음                                        → UOM-E001
   5. 결과 = qty × f(from) ÷ f(to)
-  6. 내부 계산은 numeric(최소 38자리 유효숫자)으로 반올림 없이, 저장 시 roundForStorage
+  6. 내부 계산은 Decimal/DECIMAL(최소 38자리 유효숫자)으로 반올림 없이, 저장 시 roundForStorage
 ```
 
 **예: 원단 품목(기준 M)에서 50 YD → KG**
@@ -484,7 +484,7 @@ VolumeCorrectionProvider         (SPI, 정유)
 | ID | 규칙 | 강제 수준 |
 |---|---|---|
 | BR-UOM-01 | 모든 재고·실적 수량은 품목 기준 단위로 저장한다 | 코어 강제 |
-| BR-UOM-02 | 시스템 표준 단위는 고객사가 수정·삭제할 수 없다 | 코어 강제 (RLS + 서비스) |
+| BR-UOM-02 | 시스템 표준 단위는 고객사가 수정·삭제할 수 없다 | 코어 강제 (저장소 기반 클래스 + 서비스) |
 | BR-UOM-03 | 품목 기준 단위는 PACKAGE 차원일 수 없다 | 코어 강제 (UOM-F07) |
 | BR-UOM-04 | 기준 단위 변경은 재고·진행 중 작업지시·미결 문서가 없을 때만 허용한다 | 코어 강제 (UOM-F07) |
 | BR-UOM-05 | 품목별 환산은 기준 단위를 향하는 한 방향만 저장한다 | 코어 강제 |
@@ -619,139 +619,145 @@ UOM은 도메인 이벤트를 발행하지 않는다(기준 문서 §8에 UOM �
 ```sql
 -- =====================================================================
 -- UOM 단위 (실행 순서: PLT → MD → UOM → LOT → ...)
--- 사용: PLT 도메인 qty_t, factor_t, code_t / 함수 enable_shared_rls, enable_tenant_rls
+-- 사용: PLT 공통 규칙(§14.1) — DECIMAL(18,6)·DECIMAL(38,18), 코드 컬럼 정렬 규칙
 -- 참조: MD item(id)
 -- =====================================================================
 
 -- ===== 차원 (시스템 공통, tenant_id 항상 NULL) =====
 CREATE TABLE uom_dimension (
     id              uuid         PRIMARY KEY,
-    tenant_id       uuid,                                   -- 항상 NULL (시스템 공통, 공유 RLS 정책용)
-    dimension_code  code_t       NOT NULL,                  -- COUNT / MASS / LENGTH / AREA / VOLUME / TIME / ENERGY / RATIO / PACKAGE
+    tenant_id       uuid,                                   -- 항상 NULL (시스템 공통 행)
+    dimension_code  varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- COUNT / MASS / LENGTH / AREA / VOLUME / TIME / ENERGY / RATIO / PACKAGE
     dimension_name  varchar(100) NOT NULL,
-    ref_uom_code    code_t,                                 -- 차원 기준 단위 코드 (PACKAGE 는 NULL)
-    sort_order      integer      NOT NULL DEFAULT 0,
-    created_at      timestamptz  NOT NULL DEFAULT now(),
-    created_by      uuid         NOT NULL,
-    updated_at      timestamptz  NOT NULL DEFAULT now(),
-    updated_by      uuid         NOT NULL,
-    version         integer      NOT NULL DEFAULT 0,
+    ref_uom_code    varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                                 -- 차원 기준 단위 코드 (PACKAGE 는 NULL)
+    sort_order      int NOT NULL DEFAULT 0,
+    created_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by      uuid NOT NULL,
+    updated_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by      uuid NOT NULL,
+    version         int NOT NULL DEFAULT 0,
     CONSTRAINT uq_uom_dimension_code UNIQUE (dimension_code),
     CONSTRAINT ck_uom_dimension_system CHECK (tenant_id IS NULL),
     CONSTRAINT ck_uom_dimension_code CHECK (dimension_code IN
         ('COUNT','MASS','LENGTH','AREA','VOLUME','TIME','ENERGY','RATIO','PACKAGE')),
     CONSTRAINT ck_uom_dimension_ref CHECK ((dimension_code = 'PACKAGE') = (ref_uom_code IS NULL))
-);
-SELECT enable_shared_rls('uom_dimension');
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ===== 단위 (시스템 표준: tenant_id NULL, 고객사 단위: tenant_id 값) =====
 CREATE TABLE uom (
     id              uuid         PRIMARY KEY,
     tenant_id       uuid,                                   -- NULL = 시스템 표준 단위
-    uom_code        code_t       NOT NULL,
+    uom_code        varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     uom_name        varchar(100) NOT NULL,                  -- 기본 언어 이름. 번역은 i18n_text(entity_type='UOM')
-    dimension_code  code_t       NOT NULL REFERENCES uom_dimension(dimension_code),
-    dim_factor      factor_t,                               -- 1 단위 = dim_factor × 차원 기준 단위. PACKAGE 는 NULL
+    dimension_code  varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    dim_factor      decimal(38,18) CHECK (dim_factor > 0),                               -- 1 단위 = dim_factor × 차원 기준 단위. PACKAGE 는 NULL
     decimals        smallint     NOT NULL DEFAULT 3,
-    rounding_mode   varchar(20)  NOT NULL DEFAULT 'HALF_UP',
-    std_code        varchar(10),                            -- UN/ECE Rec 20
-    is_system       boolean      GENERATED ALWAYS AS (tenant_id IS NULL) STORED,
-    is_active       boolean      NOT NULL DEFAULT true,
-    ext             jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    created_at      timestamptz  NOT NULL DEFAULT now(),
-    created_by      uuid         NOT NULL,
-    updated_at      timestamptz  NOT NULL DEFAULT now(),
-    updated_by      uuid         NOT NULL,
-    version         integer      NOT NULL DEFAULT 0,
-    CONSTRAINT uq_uom_code UNIQUE NULLS NOT DISTINCT (tenant_id, uom_code),
-    CONSTRAINT ck_uom_code_format CHECK (uom_code ~ '^[A-Z0-9_-]{1,20}$'),
+    rounding_mode   varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'HALF_UP',
+    std_code        varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                            -- UN/ECE Rec 20
+    is_system       boolean AS (tenant_id IS NULL) PERSISTENT,
+    is_active       boolean NOT NULL DEFAULT true,
+    ext             json NOT NULL DEFAULT '{}',
+    created_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by      uuid NOT NULL,
+    updated_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by      uuid NOT NULL,
+    version         int NOT NULL DEFAULT 0,
+    uk_uom_code varchar(78) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), uom_code)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_uom_code UNIQUE (uk_uom_code),
+    CONSTRAINT ck_uom_code_format CHECK (uom_code REGEXP '^[A-Z0-9_-]{1,20}$'),
     CONSTRAINT ck_uom_decimals CHECK (decimals BETWEEN 0 AND 6),
     CONSTRAINT ck_uom_rounding CHECK (rounding_mode IN ('HALF_UP','UP','DOWN')),
     CONSTRAINT ck_uom_factor CHECK (
         (dimension_code = 'PACKAGE' AND dim_factor IS NULL) OR
-        (dimension_code <> 'PACKAGE' AND dim_factor IS NOT NULL))
-);
+        (dimension_code <> 'PACKAGE' AND dim_factor IS NOT NULL)),
+    CONSTRAINT fk_uom_dimension_code FOREIGN KEY (dimension_code) REFERENCES uom_dimension(dimension_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_uom_dimension ON uom (dimension_code);
-CREATE INDEX ix_uom_tenant    ON uom (tenant_id) WHERE tenant_id IS NOT NULL;
+CREATE INDEX ix_uom_tenant ON uom (tenant_id);
 
 -- BR-UOM-13: 고객사 단위 코드는 시스템 단위 코드와 같을 수 없다
-CREATE FUNCTION uom_check_code_not_system() RETURNS trigger
-LANGUAGE plpgsql AS $$
+DELIMITER //
+CREATE TRIGGER trg_uom_code_not_system_ins BEFORE INSERT ON uom FOR EACH ROW
 BEGIN
     IF NEW.tenant_id IS NOT NULL AND EXISTS (
         SELECT 1 FROM uom s WHERE s.tenant_id IS NULL AND s.uom_code = NEW.uom_code
     ) THEN
-        RAISE EXCEPTION 'UOM-E012 uom code % duplicates system uom', NEW.uom_code
-            USING ERRCODE = '23505';
+        SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'UOM-E012 uom code duplicates system uom';
     END IF;
-    RETURN NEW;
-END;
-$$;
-CREATE TRIGGER trg_uom_code_not_system
-    BEFORE INSERT OR UPDATE OF uom_code, tenant_id ON uom
-    FOR EACH ROW EXECUTE FUNCTION uom_check_code_not_system();
+END//
+CREATE TRIGGER trg_uom_code_not_system_upd BEFORE UPDATE ON uom FOR EACH ROW
+BEGIN
+    IF NEW.tenant_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM uom s WHERE s.tenant_id IS NULL AND s.uom_code = NEW.uom_code
+    ) THEN
+        SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'UOM-E012 uom code duplicates system uom';
+    END IF;
+END//
+DELIMITER ;
 
-SELECT enable_shared_rls('uom');
 
 -- ===== 품목별 환산과 용도 =====
 CREATE TABLE item_uom (
     id                   uuid        PRIMARY KEY,
-    tenant_id            uuid        NOT NULL,
-    item_id              uuid        NOT NULL REFERENCES item(id),
-    uom_id               uuid        NOT NULL REFERENCES uom(id),
-    factor_to_base       factor_t,                                  -- 1 uom = factor × 품목 기준 단위. 가변·공통 환산 단위는 NULL
-    is_variable          boolean     NOT NULL DEFAULT false,        -- ROLL, COIL 처럼 LOT마다 다름 → lot_uom_measure 필수
-    pack_parent_uom_id   uuid        REFERENCES uom(id),            -- 포장 계층 표시용 (PLT 의 부모 = BOX)
-    use_purchase         boolean     NOT NULL DEFAULT false,
-    use_receipt          boolean     NOT NULL DEFAULT false,
-    use_issue            boolean     NOT NULL DEFAULT false,        -- 투입·불출·BOM
-    use_production       boolean     NOT NULL DEFAULT false,
-    use_sales            boolean     NOT NULL DEFAULT false,
-    use_shipping_pack    boolean     NOT NULL DEFAULT false,
-    is_default_purchase  boolean     NOT NULL DEFAULT false,
-    is_default_sales     boolean     NOT NULL DEFAULT false,
+    tenant_id            uuid NOT NULL,
+    item_id              uuid NOT NULL,
+    uom_id               uuid NOT NULL,
+    factor_to_base       decimal(38,18) CHECK (factor_to_base > 0),                                  -- 1 uom = factor × 품목 기준 단위. 가변·공통 환산 단위는 NULL
+    is_variable          boolean NOT NULL DEFAULT false,        -- ROLL, COIL 처럼 LOT마다 다름 → lot_uom_measure 필수
+    pack_parent_uom_id   uuid,            -- 포장 계층 표시용 (PLT 의 부모 = BOX)
+    use_purchase         boolean NOT NULL DEFAULT false,
+    use_receipt          boolean NOT NULL DEFAULT false,
+    use_issue            boolean NOT NULL DEFAULT false,        -- 투입·불출·BOM
+    use_production       boolean NOT NULL DEFAULT false,
+    use_sales            boolean NOT NULL DEFAULT false,
+    use_shipping_pack    boolean NOT NULL DEFAULT false,
+    is_default_purchase  boolean NOT NULL DEFAULT false,
+    is_default_sales     boolean NOT NULL DEFAULT false,
     valid_from           date        NOT NULL DEFAULT DATE '1900-01-01',
     valid_to             date,                                      -- NULL = 계속 유효 (포함 날짜)
-    is_active            boolean     NOT NULL DEFAULT true,
-    ext                  jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at           timestamptz NOT NULL DEFAULT now(),
-    created_by           uuid        NOT NULL,
-    updated_at           timestamptz NOT NULL DEFAULT now(),
-    updated_by           uuid        NOT NULL,
-    version              integer     NOT NULL DEFAULT 0,
+    is_active            boolean NOT NULL DEFAULT true,
+    ext                  json NOT NULL DEFAULT '{}',
+    created_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by           uuid NOT NULL,
+    updated_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by           uuid NOT NULL,
+    version              int NOT NULL DEFAULT 0,
     CONSTRAINT uq_item_uom UNIQUE (tenant_id, item_id, uom_id, valid_from),
     CONSTRAINT ck_item_uom_variable CHECK (NOT (is_variable AND factor_to_base IS NOT NULL)),
     CONSTRAINT ck_item_uom_period CHECK (valid_to IS NULL OR valid_to >= valid_from),
-    CONSTRAINT ck_item_uom_parent CHECK (pack_parent_uom_id IS NULL OR pack_parent_uom_id <> uom_id)
-);
+    CONSTRAINT ck_item_uom_parent CHECK (pack_parent_uom_id IS NULL OR pack_parent_uom_id <> uom_id),
+    CONSTRAINT fk_item_uom_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_item_uom_uom_id FOREIGN KEY (uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_item_uom_pack_parent_uom_id FOREIGN KEY (pack_parent_uom_id) REFERENCES uom(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 -- 고정 계수 필수 여부(PACKAGE 차원 단위는 is_variable 또는 factor 필수)는 uom 차원 조회가 필요하므로 서비스(UOM-F02)에서 검증
-CREATE INDEX ix_item_uom_item ON item_uom (tenant_id, item_id) WHERE is_active;
-SELECT enable_tenant_rls('item_uom');
+CREATE INDEX ix_item_uom_item ON item_uom (tenant_id, item_id);
 
 -- ===== LOT별 실측 환산 =====
 CREATE TABLE lot_uom_measure (
     id              uuid        PRIMARY KEY,
-    tenant_id       uuid        NOT NULL,
-    site_id         uuid        NOT NULL,
-    lot_id          uuid        NOT NULL,                  -- ref: lot(id)  (LOT 파트가 UOM 뒤에 생성되어 FK 없음)
-    item_id         uuid        NOT NULL REFERENCES item(id),
-    uom_id          uuid        NOT NULL REFERENCES uom(id),
-    factor_to_base  factor_t    NOT NULL,                  -- 예: 1 ROLL = 98.5 M
-    source          varchar(20) NOT NULL DEFAULT 'MANUAL',
-    measured_at     timestamptz NOT NULL DEFAULT now(),
-    measured_by     uuid        NOT NULL,
-    ref_doc_type    varchar(20),                           -- RECEIPT / PROD_REPORT / MANUAL_FIX
+    tenant_id       uuid NOT NULL,
+    site_id         uuid NOT NULL,
+    lot_id          uuid NOT NULL,                  -- ref: lot(id)  (LOT 파트가 UOM 뒤에 생성되어 FK 없음)
+    item_id         uuid NOT NULL,
+    uom_id          uuid NOT NULL,
+    factor_to_base  decimal(38,18) NOT NULL CHECK (factor_to_base > 0),                  -- 예: 1 ROLL = 98.5 M
+    source          varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
+    measured_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    measured_by     uuid NOT NULL,
+    ref_doc_type    varchar(20) CHARACTER SET ascii COLLATE ascii_bin,                           -- RECEIPT / PROD_REPORT / MANUAL_FIX
     ref_doc_id      uuid,
-    created_at      timestamptz NOT NULL DEFAULT now(),
-    created_by      uuid        NOT NULL,
-    updated_at      timestamptz NOT NULL DEFAULT now(),
-    updated_by      uuid        NOT NULL,
-    version         integer     NOT NULL DEFAULT 0,
+    created_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by      uuid NOT NULL,
+    updated_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by      uuid NOT NULL,
+    version         int NOT NULL DEFAULT 0,
     CONSTRAINT uq_lot_uom_measure UNIQUE (tenant_id, lot_id, uom_id),
-    CONSTRAINT ck_lot_uom_measure_source CHECK (source IN ('MANUAL','SCALE','METER','SUPPLIER'))
-);
+    CONSTRAINT ck_lot_uom_measure_source CHECK (source IN ('MANUAL','SCALE','METER','SUPPLIER')),
+    CONSTRAINT fk_lot_uom_measure_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_lot_uom_measure_uom_id FOREIGN KEY (uom_id) REFERENCES uom(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_lot_uom_measure_item ON lot_uom_measure (tenant_id, item_id);
-SELECT enable_tenant_rls('lot_uom_measure');
 ```
 
 ```sql
@@ -769,53 +775,51 @@ INSERT INTO uom_dimension (id, tenant_id, dimension_code, dimension_name, ref_uo
 
 -- ===== 시드: 시스템 표준 단위 (tenant_id NULL) =====
 INSERT INTO uom (id, tenant_id, uom_code, uom_name, dimension_code, dim_factor, decimals, std_code, created_by, updated_by)
-SELECT v.id::uuid, NULL, v.code, v.name, v.dim, v.factor::numeric, v.dec, v.std,
-       '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid
-FROM (VALUES
- ('00000000-0000-7000-8000-000000000101', 'EA',   '개',            'COUNT',   '1',             0, 'C62'),
- ('00000000-0000-7000-8000-000000000102', 'PR',   '쌍',            'COUNT',   '2',             0, 'PR'),
- ('00000000-0000-7000-8000-000000000103', 'DZ',   '다스',          'COUNT',   '12',            0, 'DZN'),
- ('00000000-0000-7000-8000-000000000111', 'MG',   '밀리그램',      'MASS',    '0.000001',      0, 'MGM'),
- ('00000000-0000-7000-8000-000000000112', 'G',    '그램',          'MASS',    '0.001',         1, 'GRM'),
- ('00000000-0000-7000-8000-000000000113', 'KG',   '킬로그램',      'MASS',    '1',             3, 'KGM'),
- ('00000000-0000-7000-8000-000000000114', 'TON',  '톤(미터톤)',    'MASS',    '1000',          3, 'TNE'),
- ('00000000-0000-7000-8000-000000000115', 'LB',   '파운드',        'MASS',    '0.45359237',    3, 'LBR'),
- ('00000000-0000-7000-8000-000000000121', 'MM',   '밀리미터',      'LENGTH',  '0.001',         1, 'MMT'),
- ('00000000-0000-7000-8000-000000000122', 'CM',   '센티미터',      'LENGTH',  '0.01',          1, 'CMT'),
- ('00000000-0000-7000-8000-000000000123', 'M',    '미터',          'LENGTH',  '1',             2, 'MTR'),
- ('00000000-0000-7000-8000-000000000124', 'IN',   '인치',          'LENGTH',  '0.0254',        2, 'INH'),
- ('00000000-0000-7000-8000-000000000125', 'FT',   '피트',          'LENGTH',  '0.3048',        2, 'FOT'),
- ('00000000-0000-7000-8000-000000000126', 'YD',   '야드',          'LENGTH',  '0.9144',        2, 'YRD'),
- ('00000000-0000-7000-8000-000000000131', 'M2',   '제곱미터',      'AREA',    '1',             3, 'MTK'),
- ('00000000-0000-7000-8000-000000000132', 'FT2',  '제곱피트',      'AREA',    '0.09290304',    2, 'FTK'),
- ('00000000-0000-7000-8000-000000000133', 'YD2',  '제곱야드',      'AREA',    '0.83612736',    2, 'YDK'),
- ('00000000-0000-7000-8000-000000000141', 'ML',   '밀리리터',      'VOLUME',  '0.001',         0, 'MLT'),
- ('00000000-0000-7000-8000-000000000142', 'L',    '리터',          'VOLUME',  '1',             3, 'LTR'),
- ('00000000-0000-7000-8000-000000000143', 'KL',   '킬로리터',      'VOLUME',  '1000',          3, 'KLT'),
- ('00000000-0000-7000-8000-000000000144', 'M3',   '세제곱미터',    'VOLUME',  '1000',          3, 'MTQ'),
- ('00000000-0000-7000-8000-000000000145', 'GAL',  '갤런(US)',      'VOLUME',  '3.785411784',   3, 'GLL'),
- ('00000000-0000-7000-8000-000000000146', 'BBL',  '배럴(US, 석유)', 'VOLUME', '158.987294928', 3, 'BLL'),
- ('00000000-0000-7000-8000-000000000151', 'SEC',  '초',            'TIME',    '1',             0, 'SEC'),
- ('00000000-0000-7000-8000-000000000152', 'MIN',  '분',            'TIME',    '60',            2, 'MIN'),
- ('00000000-0000-7000-8000-000000000153', 'HR',   '시간',          'TIME',    '3600',          2, 'HUR'),
- ('00000000-0000-7000-8000-000000000161', 'KWH',  '킬로와트시',    'ENERGY',  '1',             3, 'KWH'),
- ('00000000-0000-7000-8000-000000000171', 'PCT',  '퍼센트',        'RATIO',   '1',             3, 'P1'),
- ('00000000-0000-7000-8000-000000000172', 'PPM',  'ppm',           'RATIO',   '0.0001',        1, '59'),
- ('00000000-0000-7000-8000-000000000181', 'BOX',  '박스',          'PACKAGE', NULL,            0, NULL),
- ('00000000-0000-7000-8000-000000000182', 'PLT',  '팔레트',        'PACKAGE', NULL,            0, NULL),
- ('00000000-0000-7000-8000-000000000183', 'ROLL', '롤',            'PACKAGE', NULL,            0, NULL),
- ('00000000-0000-7000-8000-000000000184', 'COIL', '코일',          'PACKAGE', NULL,            0, NULL),
- ('00000000-0000-7000-8000-000000000185', 'DRUM', '드럼',          'PACKAGE', NULL,            0, NULL),
- ('00000000-0000-7000-8000-000000000186', 'BAG',  '포대',          'PACKAGE', NULL,            0, NULL),
- ('00000000-0000-7000-8000-000000000187', 'REEL', '릴',            'PACKAGE', NULL,            0, NULL),
- ('00000000-0000-7000-8000-000000000188', 'SET',  '세트',          'PACKAGE', NULL,            0, 'SET')
-) AS v(id, code, name, dim, factor, dec, std);
+SELECT v.id, NULL, v.code, v.name, v.dim, v.factor, v.dec_, v.std,
+       '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'
+FROM (SELECT '00000000-0000-7000-8000-000000000101' AS id, 'EA' AS code, '개' AS name, 'COUNT' AS dim, '1' AS factor, 0 AS dec_, 'C62' AS std
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000102', 'PR', '쌍', 'COUNT', '2', 0, 'PR'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000103', 'DZ', '다스', 'COUNT', '12', 0, 'DZN'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000111', 'MG', '밀리그램', 'MASS', '0.000001', 0, 'MGM'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000112', 'G', '그램', 'MASS', '0.001', 1, 'GRM'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000113', 'KG', '킬로그램', 'MASS', '1', 3, 'KGM'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000114', 'TON', '톤(미터톤)', 'MASS', '1000', 3, 'TNE'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000115', 'LB', '파운드', 'MASS', '0.45359237', 3, 'LBR'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000121', 'MM', '밀리미터', 'LENGTH', '0.001', 1, 'MMT'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000122', 'CM', '센티미터', 'LENGTH', '0.01', 1, 'CMT'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000123', 'M', '미터', 'LENGTH', '1', 2, 'MTR'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000124', 'IN', '인치', 'LENGTH', '0.0254', 2, 'INH'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000125', 'FT', '피트', 'LENGTH', '0.3048', 2, 'FOT'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000126', 'YD', '야드', 'LENGTH', '0.9144', 2, 'YRD'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000131', 'M2', '제곱미터', 'AREA', '1', 3, 'MTK'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000132', 'FT2', '제곱피트', 'AREA', '0.09290304', 2, 'FTK'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000133', 'YD2', '제곱야드', 'AREA', '0.83612736', 2, 'YDK'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000141', 'ML', '밀리리터', 'VOLUME', '0.001', 0, 'MLT'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000142', 'L', '리터', 'VOLUME', '1', 3, 'LTR'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000143', 'KL', '킬로리터', 'VOLUME', '1000', 3, 'KLT'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000144', 'M3', '세제곱미터', 'VOLUME', '1000', 3, 'MTQ'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000145', 'GAL', '갤런(US)', 'VOLUME', '3.785411784', 3, 'GLL'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000146', 'BBL', '배럴(US, 석유)', 'VOLUME', '158.987294928', 3, 'BLL'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000151', 'SEC', '초', 'TIME', '1', 0, 'SEC'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000152', 'MIN', '분', 'TIME', '60', 2, 'MIN'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000153', 'HR', '시간', 'TIME', '3600', 2, 'HUR'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000161', 'KWH', '킬로와트시', 'ENERGY', '1', 3, 'KWH'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000171', 'PCT', '퍼센트', 'RATIO', '1', 3, 'P1'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000172', 'PPM', 'ppm', 'RATIO', '0.0001', 1, '59'
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000181', 'BOX', '박스', 'PACKAGE', NULL, 0, NULL
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000182', 'PLT', '팔레트', 'PACKAGE', NULL, 0, NULL
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000183', 'ROLL', '롤', 'PACKAGE', NULL, 0, NULL
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000184', 'COIL', '코일', 'PACKAGE', NULL, 0, NULL
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000185', 'DRUM', '드럼', 'PACKAGE', NULL, 0, NULL
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000186', 'BAG', '포대', 'PACKAGE', NULL, 0, NULL
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000187', 'REEL', '릴', 'PACKAGE', NULL, 0, NULL
+  UNION ALL SELECT '00000000-0000-7000-8000-000000000188', 'SET', '세트', 'PACKAGE', NULL, 0, 'SET') AS v;
 ```
 
 - 시드의 `created_by`·`updated_by`는 시스템 사용자 `00000000-0000-0000-0000-000000000000`이다(PLT 시스템 계정과 맞춘다).
 - 표준 단위 id는 고정 값이다. MD·테스트 시드가 EA·KG 등을 id로 참조할 수 있다.
-- `enable_shared_rls`(PLT 정의)는 **조회는 `tenant_id IS NULL OR tenant_id = 현재 테넌트`, 쓰기는 `tenant_id = 현재 테넌트`만** 허용하는 정책을 전제로 한다. 그래서 고객사는 시스템 단위를 바꿀 수 없다(BR-UOM-02). 시드는 RLS를 우회하는 마이그레이션 계정으로 넣는다.
-- 기간 겹침 방지(BR-UOM-10)는 `btree_gist` 확장 없이 서비스에서 검증한다.
+- 공유 테이블 규칙(PLT §4.1): **조회는 `tenant_id IS NULL OR tenant_id = 현재 테넌트`, 쓰기는 `tenant_id = 현재 테넌트`만** 허용한다. PLT의 공유 저장소 기반 클래스(`SharedRepository`)가 이 조건을 모든 쿼리에 붙인다(MariaDB에는 RLS가 없다). 그래서 고객사는 시스템 단위를 바꿀 수 없다(BR-UOM-02). 시드는 마이그레이션 계정(`mes_owner`)으로 넣는다.
+- 기간 겹침 방지(BR-UOM-10)는 DB 제약(MariaDB에는 기간 배타 제약이 없다) 대신 서비스에서 검증한다.
 
 ---
 
@@ -844,7 +848,7 @@ FROM (VALUES
 | TS-UOM-19 | 기준 단위를 BOX로 품목 저장 | UOM-E009 |
 | TS-UOM-20 | 이중 단위 품목: 기준 M, 보조 CM | 같은 길이 차원 → UOM-E010 |
 | TS-UOM-21 | 고객사 단위 코드 "KG" 등록 | UOM-E012 (트리거·서비스) |
-| TS-UOM-22 | 고객사 사용자가 시스템 단위 EA의 decimals 수정 | UOM-E011 (RLS로 UPDATE 0행) |
+| TS-UOM-22 | 고객사 사용자가 시스템 단위 EA의 decimals 수정 | UOM-E011 (저장소 기반 클래스가 시스템 행 쓰기를 거부) |
 | TS-UOM-23 | 라우팅 공정 단위 KG, 생산 품목 브래킷(EA, KG 환산 없음) | UOM-E005 |
 | TS-UOM-24 | 혼합 표시: 브래킷 2,045 EA | "2 PLT 5 BOX 5 EA" (1,920 + 120 + 5) |
 | TS-UOM-25 | 역방향 표시: 25 EA → BOX | 25 ÷ 24 = **1.041667 BOX**(저장 반올림), 표시는 혼합 "1 BOX 1 EA" |
@@ -852,7 +856,7 @@ FROM (VALUES
 | TS-UOM-27 | BOM 라인 단위 ROLL(가변) 저장 | UOM-E004 |
 | TS-UOM-28 | 같은 차원 경유 환산: 원단(기준 M), item_uom KG = 3.333…M, 입력 500 G | f(G) = (0.001 ÷ 1) × 3.333… = 0.003333… → 500 G = **1.666667 M** |
 | TS-UOM-29 | 용도 외 단위: 볼트(구매 BOX만 허용)를 출하 단위 BOX로 입력 | UOM-E008 |
-| TS-UOM-30 | 다른 테넌트의 고객사 단위 조회 | RLS로 0건, 시스템 단위는 조회됨 |
+| TS-UOM-30 | 다른 테넌트의 고객사 단위 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건, 시스템 단위는 조회됨 |
 
 > TS-UOM-14의 VCF 값은 계산 흐름을 보여주기 위한 예시다. 실제 값은 ASTM D1250 표준 표로 계산한다.
 > 검산: 987.5 × 158.987294928 = 156,999.953741 L. × 0.845 = 132,664.960911 KG.
@@ -881,3 +885,4 @@ FROM (VALUES
 |---|---|---|
 | v0.1 | 2026-12-02 | SPEC-UOM-001 최초 작성 (archive) |
 | v1.0 | 2026-12-03 | 통합본 작성. 9개 파트 체계로 재구성: 품목·BOM·라우팅 단위 컬럼은 MD 소유로 이관(ALTER 제거), UOM 소유 테이블 4개로 정리, `lot_uom_measure` FK 제거(DDL 순서), 공통 컬럼·RLS·시드 추가, UOM-F01~F07 기능 명세, `MasterDataValidator` 구현·`UomUsageProbe` SPI, 오류 코드 E009~E015, 테스트 시나리오 확장 |
+| v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |

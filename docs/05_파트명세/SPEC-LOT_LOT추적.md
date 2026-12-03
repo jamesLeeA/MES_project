@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-LOT |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-LOT LOT·추적 처리흐름](../04_처리흐름/FLOW-LOT_LOT추적.md) |
@@ -150,7 +150,7 @@ erDiagram
 |---|---|---|---|
 | `lot` | LOT 마스터. 자재·반제품·완제품, 재고·공정 단계를 모두 담는다 | 상태 변경 가능 (version) | `(tenant_id, site_id, lot_no)` 유일, 기본 LOT은 `(tenant_id, site_id, item_id)` 하나 |
 | `lot_status_history` | 상태·단계 변경 이력 (from, to, 사유, 참조 문서) | 불변 | lot_id, created_at 인덱스 |
-| `lot_genealogy` | 부모 → 자식 관계. 관계 유형과 사용 수량 | 불변 (`reversed` 표시만 허용) | parent·child 부분 인덱스 |
+| `lot_genealogy` | 부모 → 자식 관계. 관계 유형과 사용 수량 | 불변 (`reversed` 표시만 허용) | parent·child 인덱스 |
 | `lot_label_print` | 라벨 출력 요청·결과 이력 | 상태 변경 가능 (IF 결과 반영) | 재발행 시 사유 필수 |
 
 ### 4.1 `lot` 주요 컬럼
@@ -296,7 +296,7 @@ stateDiagram-v2
 |---|---|---|
 | 1 | `item_site.lot_controlled = false` 확인 | LOT-E024 |
 | 2 | `SELECT … FROM lot WHERE tenant, site, item AND is_default` 조회. 있으면 반환 | – |
-| 3 | 없으면 `INSERT … ON CONFLICT (tenant_id, site_id, item_id) WHERE is_default DO NOTHING` 후 다시 조회 (동시 생성 안전) | – |
+| 3 | 없으면 `INSERT IGNORE`(유일 키 `uq_lot_default` = 품목당 기본 LOT 1건, 생성 열 `uk_lot_default`) 후 다시 조회 (동시 생성 안전) | – |
 | 4 | 값: lot_no = `{ITEM_CODE}-DEFAULT`, origin DEFAULT, stage STOCK, status AVAILABLE, qty 0, lot_date = 오늘, 채번·라벨·이벤트 없음 | – |
 
 - 기본 LOT은 종료되지 않는다(잔량 0이어도 AVAILABLE). 분할·병합·라벨 발행 불가(LOT-E025). 보류는 가능하지만 품목 전체가 막힌다는 경고를 준다.
@@ -456,7 +456,7 @@ stateDiagram-v2
 **처리**
 
 1. 시작 LOT 확인(LOT-E001). 공급사 LOT 번호로 시작하면 같은 `supplier_lot_no`의 LOT 목록을 먼저 보여 주고 선택하게 한다.
-2. DB 함수 `lot_trace(start, direction, maxDepth)`(§14) 실행. 재귀 CTE, `reversed = false`만, 경로 배열로 **순환 방지**, 깊이 제한.
+2. DB 프로시저 `lot_trace(tenantId, start, direction, maxDepth)`(§14) 실행. 재귀 CTE, `reversed = false`만, 경로 문자열(`FIND_IN_SET`)로 **순환 방지**, 깊이 제한.
 3. 결과 행이 `lot.trace_max_rows`(기본 5,000)를 넘으면 잘라서 `truncated = true`, 경고 LOT-E029(조회는 성공, 경고 표시).
 4. 기본 LOT 노드는 확장하지 않는다(정방향).
 5. **보강 조회(읽기 전용, 다른 파트 테이블 조회)**: 결과 LOT id 목록으로 한 번씩 묶어 조회한다.
@@ -670,52 +670,52 @@ SPI (LOT이 정의):
 
 ```sql
 -- =====================================================================
--- LOT 파트 DDL (PostgreSQL 16)
--- 선행: PLT(qty_t, enable_tenant_rls, site), MD(item, partner), UOM(uom)
+-- LOT 파트 DDL (MariaDB 10.11)
+-- 선행: PLT(site, 공통 규칙 §14.1), MD(item, partner), UOM(uom)
 -- 뒤 순서 파트(WO, QC, IF) 참조 컬럼은 FK 없이 uuid
 -- =====================================================================
 
 CREATE TABLE lot (
     id                    uuid         PRIMARY KEY,
-    tenant_id             uuid         NOT NULL,
-    site_id               uuid         NOT NULL REFERENCES site(id),
-    lot_no                varchar(50)  NOT NULL,
-    item_id               uuid         NOT NULL REFERENCES item(id),
-    lot_class             varchar(20)  NOT NULL,
-    origin                varchar(20)  NOT NULL,
-    stage                 varchar(20)  NOT NULL DEFAULT 'STOCK',
-    status                varchar(20)  NOT NULL,
-    op_state              varchar(20),
-    is_default            boolean      NOT NULL DEFAULT false,
-    qty                   qty_t        NOT NULL DEFAULT 0,
-    qty2                  qty_t,
-    initial_qty           qty_t        NOT NULL DEFAULT 0,
-    base_uom_id           uuid         NOT NULL REFERENCES uom(id),
-    qty2_uom_id           uuid         REFERENCES uom(id),
+    tenant_id             uuid NOT NULL,
+    site_id               uuid NOT NULL,
+    lot_no                varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    item_id               uuid NOT NULL,
+    lot_class             varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    origin                varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    stage                 varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'STOCK',
+    status                varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    op_state              varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    is_default            boolean NOT NULL DEFAULT false,
+    qty                   decimal(18,6) NOT NULL DEFAULT 0,
+    qty2                  decimal(18,6),
+    initial_qty           decimal(18,6) NOT NULL DEFAULT 0,
+    base_uom_id           uuid NOT NULL,
+    qty2_uom_id           uuid,
     lot_date              date         NOT NULL,
     wo_id                 uuid,                              -- ref: work_order(id)
     current_wo_op_id      uuid,                              -- ref: wo_operation(id)
-    parent_lot_id         uuid         REFERENCES lot(id),
-    supplier_id           uuid         REFERENCES partner(id),
-    supplier_lot_no       varchar(80),
-    origin_doc_type       varchar(30),
+    parent_lot_id         uuid,
+    supplier_id           uuid,
+    supplier_lot_no       varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    origin_doc_type       varchar(30) CHARACTER SET ascii COLLATE ascii_bin,
     origin_doc_id         uuid,
     mfg_date              date,
     expiry_date           date,
-    received_at           timestamptz,
-    qc_judgement          varchar(20),
+    received_at           datetime(6),
+    qc_judgement          varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
     last_insp_request_id  uuid,                              -- ref: inspection_request(id)
-    status_before_hold    varchar(20),
-    hold_source           varchar(20),
-    hold_reason_code      varchar(30),
-    held_at               timestamptz,
-    closed_at             timestamptz,
-    ext                   jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    created_at            timestamptz  NOT NULL DEFAULT now(),
-    created_by            uuid         NOT NULL,
-    updated_at            timestamptz  NOT NULL DEFAULT now(),
-    updated_by            uuid         NOT NULL,
-    version               integer      NOT NULL DEFAULT 0,
+    status_before_hold    varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    hold_source           varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    hold_reason_code      varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    held_at               datetime(6),
+    closed_at             datetime(6),
+    ext                   json NOT NULL DEFAULT '{}',
+    created_at            datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by            uuid NOT NULL,
+    updated_at            datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by            uuid NOT NULL,
+    version               int NOT NULL DEFAULT 0,
     CONSTRAINT uq_lot_no UNIQUE (tenant_id, site_id, lot_no),
     CONSTRAINT ck_lot_class CHECK (lot_class IN ('RM','SF','FG')),
     CONSTRAINT ck_lot_origin CHECK (origin IN ('RECEIPT','PRODUCTION','SPLIT','MERGE','TRANSFORM','ADJUST','RETURN_IN','DEFAULT')),
@@ -744,204 +744,198 @@ CREATE TABLE lot (
     ),
     CONSTRAINT ck_lot_qc_judgement CHECK (qc_judgement IS NULL OR qc_judgement IN ('PASS','FAIL','CONDITIONAL','CONCESSION')),
     CONSTRAINT ck_lot_dates CHECK (expiry_date IS NULL OR mfg_date IS NULL OR expiry_date >= mfg_date),
-    CONSTRAINT ck_lot_split_parent CHECK (origin <> 'SPLIT' OR parent_lot_id IS NOT NULL)
-);
-CREATE UNIQUE INDEX uq_lot_default ON lot (tenant_id, site_id, item_id) WHERE is_default;
-CREATE INDEX ix_lot_item_status  ON lot (tenant_id, site_id, item_id, status);
-CREATE INDEX ix_lot_wo           ON lot (tenant_id, wo_id) WHERE wo_id IS NOT NULL;
-CREATE INDEX ix_lot_process      ON lot (tenant_id, site_id, current_wo_op_id) WHERE stage = 'PROCESS';
-CREATE INDEX ix_lot_supplier_lot ON lot (tenant_id, supplier_lot_no) WHERE supplier_lot_no IS NOT NULL;
-CREATE INDEX ix_lot_expiry       ON lot (tenant_id, site_id, item_id, expiry_date) WHERE status = 'AVAILABLE';
-CREATE INDEX ix_lot_on_hold      ON lot (tenant_id, site_id, held_at) WHERE status = 'ON_HOLD';
-CREATE INDEX ix_lot_parent       ON lot (parent_lot_id) WHERE parent_lot_id IS NOT NULL;
-CREATE INDEX ix_lot_origin_doc   ON lot (tenant_id, origin_doc_type, origin_doc_id);
-CREATE INDEX ix_lot_lot_no       ON lot (tenant_id, lot_no);
-SELECT enable_tenant_rls('lot');
+    CONSTRAINT ck_lot_split_parent CHECK (origin <> 'SPLIT' OR parent_lot_id IS NOT NULL),
+    CONSTRAINT fk_lot_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_lot_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_lot_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_lot_qty2_uom_id FOREIGN KEY (qty2_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_lot_parent_lot_id FOREIGN KEY (parent_lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_lot_supplier_id FOREIGN KEY (supplier_id) REFERENCES partner(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE lot
+    ADD COLUMN uk_lot_default varchar(111) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(is_default, CONCAT_WS('|', tenant_id, site_id, item_id), NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_lot_default (uk_lot_default);
+CREATE INDEX ix_lot_item_status ON lot (tenant_id, site_id, item_id, status);
+CREATE INDEX ix_lot_wo ON lot (tenant_id, wo_id);
+CREATE INDEX ix_lot_process ON lot (tenant_id, site_id, current_wo_op_id);
+CREATE INDEX ix_lot_supplier_lot ON lot (tenant_id, supplier_lot_no);
+CREATE INDEX ix_lot_expiry ON lot (tenant_id, site_id, item_id, expiry_date);
+CREATE INDEX ix_lot_on_hold ON lot (tenant_id, site_id, held_at);
+CREATE INDEX ix_lot_parent ON lot (parent_lot_id);
+CREATE INDEX ix_lot_origin_doc ON lot (tenant_id, origin_doc_type, origin_doc_id);
+CREATE INDEX ix_lot_lot_no ON lot (tenant_id, lot_no);
 
 -- LOT 상태 이력 (불변)
 CREATE TABLE lot_status_history (
     id            uuid         PRIMARY KEY,
-    tenant_id     uuid         NOT NULL,
-    site_id       uuid         NOT NULL,
-    lot_id        uuid         NOT NULL REFERENCES lot(id),
-    from_status   varchar(20),
-    to_status     varchar(20)  NOT NULL,
-    from_stage    varchar(20),
-    to_stage      varchar(20),
-    hold_source   varchar(20),
-    reason_code   varchar(30),
+    tenant_id     uuid NOT NULL,
+    site_id       uuid NOT NULL,
+    lot_id        uuid NOT NULL,
+    from_status   varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    to_status     varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    from_stage    varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    to_stage      varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    hold_source   varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    reason_code   varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     memo          text,
-    ref_doc_type  varchar(30),            -- INSPECTION_REQUEST / QC_DISPOSITION / HOLD / TRACE_HOLD / LOT_SPLIT / LOT_MERGE / WIP_OP_RECORD / INV_TXN ...
+    ref_doc_type  varchar(30) CHARACTER SET ascii COLLATE ascii_bin,            -- INSPECTION_REQUEST / QC_DISPOSITION / HOLD / TRACE_HOLD / LOT_SPLIT / LOT_MERGE / WIP_OP_RECORD / INV_TXN ...
     ref_doc_id    uuid,
-    ref_doc_no    varchar(50),
-    created_at    timestamptz  NOT NULL DEFAULT now(),
-    created_by    uuid         NOT NULL,
+    ref_doc_no    varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    created_at    datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by    uuid NOT NULL,
     CONSTRAINT ck_lsh_to_status CHECK (to_status IN ('PENDING_QC','AVAILABLE','ON_HOLD','CONSUMED','SHIPPED','SCRAPPED','RETURNED')),
     CONSTRAINT ck_lsh_from_status CHECK (from_status IS NULL OR from_status IN ('PENDING_QC','AVAILABLE','ON_HOLD','CONSUMED','SHIPPED','SCRAPPED','RETURNED')),
-    CONSTRAINT ck_lsh_stage CHECK ((from_stage IS NULL OR from_stage IN ('STOCK','PROCESS')) AND (to_stage IS NULL OR to_stage IN ('STOCK','PROCESS')))
-);
+    CONSTRAINT ck_lsh_stage CHECK ((from_stage IS NULL OR from_stage IN ('STOCK','PROCESS')) AND (to_stage IS NULL OR to_stage IN ('STOCK','PROCESS'))),
+    CONSTRAINT fk_lot_status_history_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_lsh_lot ON lot_status_history (lot_id, created_at);
 CREATE INDEX ix_lsh_ref ON lot_status_history (tenant_id, ref_doc_type, ref_doc_id);
-SELECT enable_tenant_rls('lot_status_history');
 
 -- 계보 (불변, reversed 표시만 허용)
 CREATE TABLE lot_genealogy (
     id               uuid         PRIMARY KEY,
-    tenant_id        uuid         NOT NULL,
-    site_id          uuid         NOT NULL,
-    parent_lot_id    uuid         NOT NULL REFERENCES lot(id),
-    child_lot_id     uuid         NOT NULL REFERENCES lot(id),
-    rel_type         varchar(20)  NOT NULL,
-    qty              qty_t        NOT NULL,     -- 부모 LOT 기준 단위의 사용 수량
-    qty2             qty_t,
-    ref_doc_type     varchar(30),               -- MATERIAL_CONSUMPTION / WIP_OP_RECORD / LOT_SPLIT / LOT_MERGE ...
+    tenant_id        uuid NOT NULL,
+    site_id          uuid NOT NULL,
+    parent_lot_id    uuid NOT NULL,
+    child_lot_id     uuid NOT NULL,
+    rel_type         varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    qty              decimal(18,6) NOT NULL,     -- 부모 LOT 기준 단위의 사용 수량
+    qty2             decimal(18,6),
+    ref_doc_type     varchar(30) CHARACTER SET ascii COLLATE ascii_bin,               -- MATERIAL_CONSUMPTION / WIP_OP_RECORD / LOT_SPLIT / LOT_MERGE ...
     ref_doc_id       uuid,
-    reversed         boolean      NOT NULL DEFAULT false,
-    reversed_at      timestamptz,
+    reversed         boolean NOT NULL DEFAULT false,
+    reversed_at      datetime(6),
     reversed_by      uuid,
     reversal_ref_id  uuid,                      -- 취소를 일으킨 문서 (예: 실적 취소)
-    created_at       timestamptz  NOT NULL DEFAULT now(),
-    created_by       uuid         NOT NULL,
+    created_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by       uuid NOT NULL,
     CONSTRAINT ck_gen_self CHECK (parent_lot_id <> child_lot_id),
     CONSTRAINT ck_gen_rel CHECK (rel_type IN ('CONSUME','TRANSFORM','SPLIT','MERGE')),
     CONSTRAINT ck_gen_qty CHECK (qty >= 0),
     CONSTRAINT ck_gen_reversed CHECK ((reversed AND reversed_at IS NOT NULL AND reversed_by IS NOT NULL)
-                                   OR (NOT reversed AND reversed_at IS NULL))
-);
-CREATE INDEX ix_gen_parent ON lot_genealogy (parent_lot_id) WHERE NOT reversed;
-CREATE INDEX ix_gen_child  ON lot_genealogy (child_lot_id)  WHERE NOT reversed;
-CREATE INDEX ix_gen_ref    ON lot_genealogy (tenant_id, ref_doc_type, ref_doc_id);
-CREATE UNIQUE INDEX uq_gen_ref ON lot_genealogy (tenant_id, ref_doc_type, ref_doc_id, parent_lot_id, child_lot_id)
-    WHERE ref_doc_id IS NOT NULL AND NOT reversed;
-SELECT enable_tenant_rls('lot_genealogy');
+                                   OR (NOT reversed AND reversed_at IS NULL)),
+    CONSTRAINT fk_lot_genealogy_parent_lot_id FOREIGN KEY (parent_lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_lot_genealogy_child_lot_id FOREIGN KEY (child_lot_id) REFERENCES lot(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_gen_parent ON lot_genealogy (parent_lot_id);
+CREATE INDEX ix_gen_child ON lot_genealogy (child_lot_id);
+CREATE INDEX ix_gen_ref ON lot_genealogy (tenant_id, ref_doc_type, ref_doc_id);
+ALTER TABLE lot_genealogy
+    ADD COLUMN uk_gen_ref varchar(185) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(ref_doc_id IS NOT NULL AND NOT reversed, CONCAT_WS('|', tenant_id, ref_doc_type, ref_doc_id, parent_lot_id, child_lot_id), NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_gen_ref (uk_gen_ref);
 
 -- 라벨 발행 이력
 CREATE TABLE lot_label_print (
     id                 uuid         PRIMARY KEY,
-    tenant_id          uuid         NOT NULL,
-    site_id            uuid         NOT NULL,
-    lot_id             uuid         NOT NULL REFERENCES lot(id),
-    label_type         varchar(20)  NOT NULL DEFAULT 'LOT_LABEL',
-    template_code      varchar(30),             -- NULL이면 IF가 품목·유형 기본 양식 선택 (ref: label_template)
+    tenant_id          uuid NOT NULL,
+    site_id            uuid NOT NULL,
+    lot_id             uuid NOT NULL,
+    label_type         varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'LOT_LABEL',
+    template_code      varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,             -- NULL이면 IF가 품목·유형 기본 양식 선택 (ref: label_template)
     printer_id         uuid,                    -- ref: printer(id)
-    lang               varchar(10)  NOT NULL,
-    copies             integer      NOT NULL DEFAULT 1,
-    is_reprint         boolean      NOT NULL DEFAULT false,
-    reason_code        varchar(30),
+    lang               varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    copies             int NOT NULL DEFAULT 1,
+    is_reprint         boolean NOT NULL DEFAULT false,
+    reason_code        varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     memo               text,
-    request_source     varchar(20)  NOT NULL DEFAULT 'MANUAL',
-    status             varchar(20)  NOT NULL DEFAULT 'REQUESTED',
-    attempts           integer      NOT NULL DEFAULT 0,
+    request_source     varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
+    status             varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'REQUESTED',
+    attempts           int NOT NULL DEFAULT 0,
     error_message      text,
-    printed_at         timestamptz,
-    client_request_id  varchar(64),
-    created_at         timestamptz  NOT NULL DEFAULT now(),
-    created_by         uuid         NOT NULL,
-    updated_at         timestamptz  NOT NULL DEFAULT now(),
-    updated_by         uuid         NOT NULL,
-    version            integer      NOT NULL DEFAULT 0,
+    printed_at         datetime(6),
+    client_request_id  varchar(64) CHARACTER SET ascii COLLATE ascii_bin,
+    created_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by         uuid NOT NULL,
+    updated_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by         uuid NOT NULL,
+    version            int NOT NULL DEFAULT 0,
     CONSTRAINT ck_llp_type CHECK (label_type IN ('LOT_LABEL','RUN_CARD')),
     CONSTRAINT ck_llp_copies CHECK (copies BETWEEN 1 AND 99),
     CONSTRAINT ck_llp_source CHECK (request_source IN ('AUTO','MANUAL')),
     CONSTRAINT ck_llp_status CHECK (status IN ('REQUESTED','PRINTED','FAILED','CANCELLED')),
     CONSTRAINT ck_llp_reprint CHECK (NOT is_reprint OR reason_code IS NOT NULL),
-    CONSTRAINT ck_llp_printed CHECK (status <> 'PRINTED' OR printed_at IS NOT NULL)
-);
-CREATE INDEX ix_llp_lot    ON lot_label_print (lot_id, created_at);
-CREATE INDEX ix_llp_status ON lot_label_print (tenant_id, site_id, status) WHERE status IN ('REQUESTED','FAILED');
-SELECT enable_tenant_rls('lot_label_print');
+    CONSTRAINT ck_llp_printed CHECK (status <> 'PRINTED' OR printed_at IS NOT NULL),
+    CONSTRAINT fk_lot_label_print_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_llp_lot ON lot_label_print (lot_id, created_at);
+CREATE INDEX ix_llp_status ON lot_label_print (tenant_id, site_id, status);
 ```
 
 ```sql
 -- 불변 보호: 계보는 reversed 관련 컬럼만 UPDATE 허용, DELETE 금지 (상태 이력은 앱 계정에서 UPDATE·DELETE 권한 회수)
-CREATE OR REPLACE FUNCTION lot_genealogy_guard() RETURNS trigger
-LANGUAGE plpgsql AS $$
+
+DELIMITER //
+CREATE TRIGGER trg_gen_guard_update BEFORE UPDATE ON lot_genealogy FOR EACH ROW
 BEGIN
-    IF TG_OP = 'DELETE' THEN
-        RAISE EXCEPTION 'LOT-E030 lot_genealogy rows cannot be deleted' USING ERRCODE = 'P0001';
-    END IF;
     IF NEW.parent_lot_id <> OLD.parent_lot_id OR NEW.child_lot_id <> OLD.child_lot_id
        OR NEW.rel_type <> OLD.rel_type OR NEW.qty <> OLD.qty
        OR NEW.tenant_id <> OLD.tenant_id OR NEW.created_at <> OLD.created_at
        OR (OLD.reversed AND NOT NEW.reversed) THEN
-        RAISE EXCEPTION 'LOT-E030 only reversal marking is allowed on lot_genealogy' USING ERRCODE = 'P0001';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LOT-E030 only reversal marking is allowed on lot_genealogy';
     END IF;
-    RETURN NEW;
-END;
-$$;
-
-CREATE TRIGGER trg_gen_guard
-    BEFORE UPDATE OR DELETE ON lot_genealogy
-    FOR EACH ROW EXECUTE FUNCTION lot_genealogy_guard();
+END//
+CREATE TRIGGER trg_gen_guard_delete BEFORE DELETE ON lot_genealogy FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LOT-E030 lot_genealogy rows cannot be deleted';
+END//
+DELIMITER ;
 ```
 
 ```sql
--- 추적 함수 (LOT-F07). SECURITY INVOKER 이므로 RLS가 그대로 적용된다.
+-- 추적 프로시저 (LOT-F07). 결과 집합을 돌려준다. 테넌트 조건은 호출하는 응용 프로그램이 p_tenant_id 로 넘긴다
 -- p_direction: 'BACKWARD' (자식 → 부모, 원인) / 'FORWARD' (부모 → 자식, 영향)
-CREATE OR REPLACE FUNCTION lot_trace(p_lot_id uuid, p_direction varchar, p_max_depth integer DEFAULT 30)
-RETURNS TABLE (
-    depth          integer,
-    lot_id         uuid,
-    from_lot_id    uuid,
-    rel_type       varchar,
-    qty            numeric,
-    genealogy_id   uuid,
-    path           uuid[],
-    is_leaf_cut    boolean
-)
-LANGUAGE plpgsql STABLE AS $$
+DELIMITER //
+CREATE PROCEDURE lot_trace(IN p_tenant_id uuid, IN p_lot_id uuid, IN p_direction varchar(10), IN p_max_depth int)
 BEGIN
     IF p_direction NOT IN ('BACKWARD','FORWARD') THEN
-        RAISE EXCEPTION 'PLT-E010 invalid trace direction %', p_direction USING ERRCODE = 'P0001';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PLT-E010 invalid trace direction';
     END IF;
     IF p_max_depth IS NULL OR p_max_depth < 1 THEN
-        p_max_depth := 1;
+        SET p_max_depth = 1;
     END IF;
 
     IF p_direction = 'BACKWARD' THEN
-        RETURN QUERY
         WITH RECURSIVE t AS (
-            SELECT 1 AS d, g.parent_lot_id AS l, g.child_lot_id AS f, g.rel_type::varchar AS r,
-                   g.qty::numeric AS q, g.id AS gid, ARRAY[g.child_lot_id, g.parent_lot_id] AS p
+            SELECT 1 AS d, g.parent_lot_id AS l, g.child_lot_id AS f, g.rel_type AS r,
+                   g.qty AS q, g.id AS gid, CAST(CONCAT(g.child_lot_id, ',', g.parent_lot_id) AS CHAR(2000)) AS p
             FROM lot_genealogy g
-            WHERE g.child_lot_id = p_lot_id AND NOT g.reversed
+            WHERE g.tenant_id = p_tenant_id AND g.child_lot_id = p_lot_id AND NOT g.reversed
           UNION ALL
-            SELECT t.d + 1, g.parent_lot_id, g.child_lot_id, g.rel_type::varchar,
-                   g.qty::numeric, g.id, t.p || g.parent_lot_id
+            SELECT t.d + 1, g.parent_lot_id, g.child_lot_id, g.rel_type,
+                   g.qty, g.id, CONCAT(t.p, ',', g.parent_lot_id)
             FROM t
-            JOIN lot_genealogy g ON g.child_lot_id = t.l AND NOT g.reversed
+            JOIN lot_genealogy g ON g.tenant_id = p_tenant_id AND g.child_lot_id = t.l AND NOT g.reversed
             WHERE t.d < p_max_depth
-              AND NOT (g.parent_lot_id = ANY (t.p))          -- 순환 방지
+              AND NOT FIND_IN_SET(g.parent_lot_id, t.p)          -- 순환 방지
         )
-        SELECT t.d, t.l, t.f, t.r, t.q, t.gid, t.p,
+        SELECT t.d AS depth, t.l AS lot_id, t.f AS from_lot_id, t.r AS rel_type, t.q AS qty, t.gid AS genealogy_id, t.p AS path,
                (t.d = p_max_depth AND EXISTS (SELECT 1 FROM lot_genealogy g2
-                                              WHERE g2.child_lot_id = t.l AND NOT g2.reversed))
+                                              WHERE g2.tenant_id = p_tenant_id AND g2.child_lot_id = t.l AND NOT g2.reversed)) AS is_leaf_cut
         FROM t
         ORDER BY t.d, t.l;
     ELSE
-        RETURN QUERY
         WITH RECURSIVE t AS (
-            SELECT 1 AS d, g.child_lot_id AS l, g.parent_lot_id AS f, g.rel_type::varchar AS r,
-                   g.qty::numeric AS q, g.id AS gid, ARRAY[g.parent_lot_id, g.child_lot_id] AS p
+            SELECT 1 AS d, g.child_lot_id AS l, g.parent_lot_id AS f, g.rel_type AS r,
+                   g.qty AS q, g.id AS gid, CAST(CONCAT(g.parent_lot_id, ',', g.child_lot_id) AS CHAR(2000)) AS p
             FROM lot_genealogy g
-            WHERE g.parent_lot_id = p_lot_id AND NOT g.reversed
+            WHERE g.tenant_id = p_tenant_id AND g.parent_lot_id = p_lot_id AND NOT g.reversed
           UNION ALL
-            SELECT t.d + 1, g.child_lot_id, g.parent_lot_id, g.rel_type::varchar,
-                   g.qty::numeric, g.id, t.p || g.child_lot_id
+            SELECT t.d + 1, g.child_lot_id, g.parent_lot_id, g.rel_type,
+                   g.qty, g.id, CONCAT(t.p, ',', g.child_lot_id)
             FROM t
-            JOIN lot_genealogy g ON g.parent_lot_id = t.l AND NOT g.reversed
+            JOIN lot_genealogy g ON g.tenant_id = p_tenant_id AND g.parent_lot_id = t.l AND NOT g.reversed
             JOIN lot fl ON fl.id = t.l AND NOT fl.is_default   -- 기본 LOT은 정방향 확장 안 함
             WHERE t.d < p_max_depth
-              AND NOT (g.child_lot_id = ANY (t.p))
+              AND NOT FIND_IN_SET(g.child_lot_id, t.p)
         )
-        SELECT t.d, t.l, t.f, t.r, t.q, t.gid, t.p,
+        SELECT t.d AS depth, t.l AS lot_id, t.f AS from_lot_id, t.r AS rel_type, t.q AS qty, t.gid AS genealogy_id, t.p AS path,
                (t.d = p_max_depth AND EXISTS (SELECT 1 FROM lot_genealogy g2
-                                              WHERE g2.parent_lot_id = t.l AND NOT g2.reversed))
+                                              WHERE g2.tenant_id = p_tenant_id AND g2.parent_lot_id = t.l AND NOT g2.reversed)) AS is_leaf_cut
         FROM t
         ORDER BY t.d, t.l;
     END IF;
-END;
-$$;
+END//
+DELIMITER ;
 ```
 
 
@@ -973,7 +967,7 @@ $$;
 | TS-LOT-20 | 실적 취소로 `reverseLinks` | 계보 reversed=true, 추적 결과에서 제외, 행은 남음 |
 | TS-LOT-21 | 잔량 0이 된 AVAILABLE LOT `closeIfEmpty(CONSUMED)` 후 역분개 `reopen` | CONSUMED → AVAILABLE, closed_at NULL |
 | TS-LOT-22 | PROCESS LOT ON_HOLD 상태에서 `setOpState(RUNNING)` | LOT-E009 |
-| TS-LOT-23 | 다른 테넌트 LOT 조회 | RLS로 0건 |
+| TS-LOT-23 | 다른 테넌트 LOT 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건 |
 | TS-LOT-24 | 10단계·1,000건 계보 추적 성능 | 3초 이내 |
 
 ---
@@ -998,3 +992,4 @@ $$;
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. v0.1(SPEC-LOT-001)에서 LOT 자체만 남기고 재고는 INV, 공정 실행은 PRD로 이관. 기본 LOT(`is_default`), 라벨 출력 요청 이벤트(`LabelPrintRequested`), `LotInventoryPort`, 보류 출처, 추적 함수 추가. 오류 코드 재배치 |
+| v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |

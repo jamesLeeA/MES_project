@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-MD |
-| 버전 | v1.0 |
+| 버전 | v1.0.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-MD 기준정보 운영명세서](../05_파트명세/SPEC-MD_기준정보.md) |
@@ -199,7 +199,7 @@ sequenceDiagram
     participant B as BomService
     participant V as ValidatorRegistry
     participant UOM as UomMasterDataValidator
-    participant DB as PostgreSQL
+    participant DB as MariaDB
     participant P as PLT Audit Outbox
     U->>API: POST boms id approve
     API->>B: approve(id, version, confirmWarnings)
@@ -388,7 +388,7 @@ sequenceDiagram
     participant IF as IF ExcelImportService
     participant MI as MdImportService
     participant S as MD 기능 서비스
-    participant DB as PostgreSQL
+    participant DB as MariaDB
     U->>IF: 업로드 entity mode dryRun
     IF->>DB: interface_job QUEUED
     IF->>IF: 시트 해석 행 분리
@@ -496,3 +496,4 @@ flowchart TD
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
+| v1.0.1 | 2026-12-03 | PostgreSQL 전용 표현(ON CONFLICT, set_config, RLS 등)을 MariaDB 기준(INSERT IGNORE, ON DUPLICATE KEY UPDATE, 요청 컨텍스트)으로 정정 |

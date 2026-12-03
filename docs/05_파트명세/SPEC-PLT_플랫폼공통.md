@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-PLT |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 처리흐름 | [FLOW-PLT 플랫폼 공통 처리흐름](../04_처리흐름/FLOW-PLT_플랫폼공통.md) |
@@ -53,9 +53,9 @@
 |---|---|
 | 테넌트(tenant) | 패키지를 쓰는 고객사. 데이터 격리 단위 |
 | 사이트(site) | 고객사의 공장. 시간대·기본 언어를 가진다 |
-| 시스템 컨텍스트 | DB 세션에 `app.tenant_id`가 없는 상태. 패키지 공급사 관리 작업과 배치만 사용 |
+| 시스템 컨텍스트 | 요청 컨텍스트에 테넌트가 지정되지 않은 상태(`RequestContext.system()`). 패키지 공급사 관리 작업과 배치만 사용 |
 | 시스템 공통 행 | `tenant_id IS NULL`인 행. 모든 테넌트가 읽고, 시스템 컨텍스트만 쓴다 (예: 표준 단위, 기본 채번 규칙) |
-| RLS | PostgreSQL 행 단위 보안. 테넌트 격리를 DB가 강제 |
+| 저장소 기반 클래스 | 모든 쿼리에 `tenant_id` 조건을 강제하는 응용 프로그램 계층(`TenantRepository`, `SharedRepository`). MariaDB에는 행 단위 보안(RLS)이 없어 DB 대신 이 계층이 테넌트 격리를 보장한다 |
 | 멱등성 키 | `client_request_id`. 단말이 요청마다 만드는 UUID. 같은 키의 재요청은 저장된 응답을 그대로 받는다 |
 | outbox | 업무 처리와 같은 트랜잭션에 이벤트를 기록하는 테이블. 커밋 후 발행기가 전달 |
 | 구독자(subscriber) | 이벤트를 받아 처리하는 모듈 안의 처리기. 이름 `{PART}.{처리기}` |
@@ -70,7 +70,7 @@
 
 | ID | 원칙 | 이유 |
 |---|---|---|
-| P-PLT-01 | 테넌트 격리는 **DB(RLS)와 애플리케이션 두 곳**에서 한다. 애플리케이션은 트랜잭션 시작 직후 `app.tenant_id`를 설정한다 | 코드 실수로 다른 고객사 데이터가 보이는 사고 방지 |
+| P-PLT-01 | 테넌트 격리는 **저장소 기반 클래스**가 보장한다. 모든 쿼리에 `tenant_id` 조건이 자동으로 붙고, 이 계층을 거치지 않는 직접 SQL은 금지한다(MariaDB에는 RLS가 없음). 격리 누락은 통합 테스트(TS-PLT-01·02)와 코드 검사로 잡는다 | 코드 실수로 다른 고객사 데이터가 보이는 사고 방지 |
 | P-PLT-02 | 사이트 접근 검사는 애플리케이션에서 한다(`user_site`) | 사이트 간 조회 요구(추적 등)가 있어 DB 강제는 과함 |
 | P-PLT-03 | 모든 쓰기는 **공통 파이프라인** 한 가지 순서로 처리한다 (§6.0) | 파트마다 트랜잭션·이벤트 처리가 달라지는 것을 막음 |
 | P-PLT-04 | 외부 호출(ERP, 프린터, 메일)은 트랜잭션 밖에서, outbox 구독자나 커밋 후 처리로 한다 | 외부 장애가 업무 트랜잭션을 붙잡지 않게 |
@@ -82,14 +82,15 @@
 
 ### 3.1 DB 역할(로그인 계정) 구성
 
-| DB 역할 | 용도 | RLS |
+| DB 계정 | 용도 | 권한 |
 |---|---|---|
-| `mes_owner` | DDL 실행(마이그레이션), 테이블 소유자 | 소유자라 RLS 미적용. 애플리케이션이 쓰지 않는다 |
-| `mes_app` | 애플리케이션 일반 요청 | 적용. 요청마다 `app.tenant_id` 설정 |
-| `mes_system` | outbox 발행기, 정합성 배치, 테넌트 생성 | `BYPASSRLS`. 테넌트를 넘나드는 배치 전용 |
+| `mes_owner` | DDL 실행(마이그레이션), 시드 입력 | 스키마 전체. 애플리케이션이 쓰지 않는다 |
+| `mes_app` | 애플리케이션 일반 요청 | 데이터 `SELECT·INSERT·UPDATE·DELETE`. 추가 전용 테이블(`audit_log`, `inventory_txn` 등)은 `UPDATE·DELETE` 권한을 주지 않는다 |
+| `mes_system` | outbox 발행기, 정합성 배치, 테넌트 생성 | `mes_app`과 같은 권한. 테넌트를 넘나드는 배치 전용(저장소 기반 클래스를 시스템 컨텍스트로 사용) |
 
-- DB 역할 생성은 설치 스크립트가 한다(클러스터 수준이라 파트 DDL에 넣지 않는다).
-- `mes_app`이 쓰는 세션 변수: `app.tenant_id`, `app.user_id`, `app.site_id` (모두 `set_config(..., true)`로 트랜잭션 범위 설정).
+- DB 계정 생성과 권한 부여(`CREATE USER`, `GRANT`)는 설치 스크립트가 한다(파트 DDL에 넣지 않는다).
+- 요청의 테넌트·사용자·사이트는 응용 프로그램의 `RequestContext`가 가진다. DB 세션 변수는 쓰지 않는다.
+- 접속마다 `SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED`, `SET SESSION innodb_lock_wait_timeout = 5`를 실행한다(시간대는 서버 `default_time_zone = '+00:00'`). 코드 생성 가이드 §9.5.
 
 ---
 
@@ -140,18 +141,19 @@ erDiagram
 | `outbox_event` | 이벤트 | 테넌트 | 공통 페이로드. 추가만 |
 | `outbox_delivery` | 이벤트 전달 | 테넌트 | 구독자별 전달 상태·재시도. **기준 문서 §5에 추가 제안** |
 
-### 4.1 테넌트 구분과 RLS 정책
+### 4.1 테넌트 구분과 격리 규칙
 
-| 구분 | 대상 테이블 | 정책 함수 | 읽기 | 쓰기 |
+| 구분 | 대상 테이블 | 적용 기반 클래스 | 읽기 조건 | 쓰기 조건 |
 |---|---|---|---|---|
-| 테넌트 전용 | site, app_user, user_role, user_site, i18n_message_override, numbering_sequence, client_request_log, outbox_event, outbox_delivery, (다른 파트 대부분) | `enable_tenant_rls(tbl)` → 정책 `p_{tbl}_tenant` | 자기 테넌트 행 | 자기 테넌트 행 |
-| 공통+테넌트 | role, permission, role_permission, code_group, code_value, i18n_text, config_value, numbering_rule, (UOM `uom`, IF `label_template`) | `enable_shared_rls(tbl)` → `p_{tbl}_shared_read`, `p_{tbl}_shared_write` | `tenant_id IS NULL` 행 + 자기 테넌트 행 | 테넌트 컨텍스트: 자기 행만 / 시스템 컨텍스트: NULL 행만 |
-| 특수 | tenant | 개별 정책 | 자기 행(시스템 컨텍스트는 전체) | 수정: 자기 행 / 생성·삭제: 시스템 컨텍스트 |
-| 특수 | audit_log | 개별 정책 `p_audit_log_tenant` | 자기 행 (NULL 행은 시스템 컨텍스트만) | 같음 |
+| 테넌트 전용 | site, app_user, user_role, user_site, i18n_message_override, numbering_sequence, client_request_log, outbox_event, outbox_delivery, (다른 파트 대부분) | `TenantRepository` | `tenant_id = 현재 테넌트` | 같음. INSERT는 `tenant_id`를 요청 테넌트로 채움 |
+| 공통+테넌트 | role, permission, role_permission, code_group, code_value, i18n_text, config_value, numbering_rule, (UOM `uom`, IF `label_template`) | `SharedRepository` | `tenant_id IS NULL` 행 + 자기 테넌트 행 | 테넌트 컨텍스트: 자기 행만 / 시스템 컨텍스트: NULL 행만 |
+| 특수 | tenant | `TenantRepository`(개별 규칙) | 자기 행(시스템 컨텍스트는 전체) | 수정: 자기 행 / 생성·삭제: 시스템 컨텍스트 |
+| 특수 | audit_log | `AuditRepository` | 자기 행 (NULL 행은 시스템 컨텍스트만) | 추가만 (트리거가 UPDATE·DELETE 차단) |
 
-- `app.tenant_id`가 없거나 빈 문자열이면 `NULLIF(current_setting('app.tenant_id', true), '')::uuid`가 NULL이 된다. 비교 결과가 NULL이므로 테넌트 전용 테이블은 **오류 없이 0행**, 쓰기는 정책 위반으로 거부된다.
-- `set_config('app.tenant_id', ..., true)`(트랜잭션 범위)를 쓰면 커밋 후 값이 빈 문자열로 돌아간다. 빈 문자열을 uuid로 바꾸다 오류가 나지 않도록 반드시 `NULLIF`를 쓴다.
-- 로그인 전처럼 테넌트를 모를 때는 `plt_resolve_tenant(code)`(SECURITY DEFINER)로 테넌트 ID만 얻는다. IF의 API 키 확인도 같은 방식이다.
+- 요청 컨텍스트에 테넌트가 없는데 테넌트 전용 테이블을 조회·변경하려 하면 저장소 기반 클래스가 **쿼리를 실행하지 않고 예외**를 낸다(조건 누락으로 전체 행이 보이는 일이 없게 한다). 시스템 컨텍스트로 명시한 경우만 `tenant_id` 조건 없이(또는 `IS NULL`로) 실행한다.
+- 저장소 기반 클래스는 SQL을 만들 때 `tenant_id` 조건을 자동으로 붙이는 한 곳(쿼리 빌더)에서만 쿼리를 만든다. 서비스 코드는 SQL 문자열을 직접 쓰지 않는다.
+- 로그인 전처럼 테넌트를 모를 때는 `TenantRepository.resolveByCode(code)`(시스템 컨텍스트 전용)로 활성 테넌트 ID만 얻는다. IF의 API 키 확인도 같은 방식이다.
+- DB 쪽 보강은 ① 계정 권한(`mes_app`에 추가 전용 테이블의 UPDATE·DELETE 미부여) ② 불변 테이블 트리거 ③ 외래 키 두 가지다. 테넌트 조건 자체는 DB가 강제하지 못한다.
 
 ---
 
@@ -195,7 +197,7 @@ stateDiagram-v2
 | 순서 | 단계 | 내용 | 실패 시 |
 |---|---|---|---|
 | 1 | 인증 | 토큰 서명·만료 확인, `session_epoch` 일치 확인. 외부 시스템은 API 키(SPEC-IF) | `PLT-E001`(401), 만료 `PLT-E006`(401) |
-| 2 | 트랜잭션 시작·테넌트 설정 | `BEGIN` → `set_config('app.tenant_id'/'app.user_id'/'app.site_id', …, true)` → `SET LOCAL lock_timeout = '5s'` | – |
+| 2 | 트랜잭션 시작·컨텍스트 설정 | `START TRANSACTION`(접속에 `READ COMMITTED`, `innodb_lock_wait_timeout=5` 설정됨) → `RequestContext`에 테넌트·사용자·사이트 설정 | – |
 | 3 | 사이트·권한 검사 | `X-Site-Id`가 `user_site`에 있는지, 기능 권한 코드 보유 | `PLT-E003`(403), `PLT-E002`(403) |
 | 4 | 멱등성 | `IdempotencyService.run(clientRequestId, op, fn)`. 이미 처리된 ID면 저장 응답 반환 후 종료 | 누락 `PLT-E011`, 다른 내용 `PLT-E016`, 처리 중 대기 초과 `PLT-E013` |
 | 5 | 단위 환산 | 입력 `Quantity`를 `UomService.toBase`로 기준 단위 변환 | `UOM-E00x` |
@@ -255,11 +257,11 @@ stateDiagram-v2
 | 2 | 공정 LOT | `FOR UPDATE` |
 | 3 | 자재 LOT | `id` 오름차순 `FOR UPDATE` |
 | 4 | 재고 잔량 (`inventory_balance`) | `id` 오름차순 `FOR UPDATE` (또는 조건부 UPDATE) |
-| 5 | 채번 시퀀스 (`numbering_sequence`) | `INSERT … ON CONFLICT DO UPDATE` (행 잠금) |
+| 5 | 채번 시퀀스 (`numbering_sequence`) | `INSERT … ON DUPLICATE KEY UPDATE` (행 잠금) |
 | – | 멱등성 기록 (`client_request_log`) | 파이프라인 4단계에서 먼저 INSERT. 같은 키 동시 요청만 서로 기다림 |
 
 - 격리 수준 `READ COMMITTED`. 마스터 화면 편집은 `version` 낙관적 잠금(`UPDATE … WHERE id = ? AND version = ?`, 0행이면 `PLT-E015`).
-- `lock_timeout`(SQLSTATE `55P03`) · 교착(`40P01`) · 직렬화 실패(`40001`)는 모두 `PLT-E014`로 바꾼다. 서버는 자동 재시도하지 않는다(단말이 같은 `client_request_id`로 재전송).
+- 잠금 대기 초과(MariaDB 오류 1205) · 교착(오류 1213, SQLSTATE `40001`)은 모두 `PLT-E014`로 바꾼다. 서버는 자동 재시도하지 않는다(단말이 같은 `client_request_id`로 재전송).
 - 채번 시퀀스를 마지막에 잠그므로 번호 행 잠금 시간이 짧다.
 
 ---
@@ -272,7 +274,7 @@ stateDiagram-v2
 | 호출 | W-PLT-01 테넌트 관리, W-PLT-02 사이트 관리 / `POST /api/v1/plt/tenants`, `PATCH /api/v1/plt/tenants/{id}`, `POST·PATCH /api/v1/plt/sites` |
 | 권한 | 테넌트 생성 `PLT_TENANT_MANAGE`(SYS_ADMIN), 사이트 `PLT_SITE_MANAGE` |
 | 입력 | 테넌트: tenant_code, tenant_name, default_lang, default_time_zone, supported_langs, 첫 관리자(login_id, user_name, 임시 비밀번호) / 사이트: site_code, site_name, time_zone, default_lang, country_code |
-| 검증 | ① 코드 형식 `^[A-Z0-9_-]+$` (`PLT-E010`) ② 코드 중복 (`PLT-E017`) ③ 시간대가 IANA 목록(`pg_timezone_names`)에 있음 (`PLT-E010`) ④ 언어가 테넌트 `supported_langs`에 있음 (`PLT-E040`) ⑤ 사이트 비활성화 시 미완료 작업지시·재고가 있으면 경고 (`PLT-W001`) |
+| 검증 | ① 코드 형식 `^[A-Z0-9_-]+$` (`PLT-E010`) ② 코드 중복 (`PLT-E017`) ③ 시간대가 IANA 목록(응용 프로그램의 `zoneinfo.available_timezones()`)에 있음 (`PLT-E010`) ④ 언어가 테넌트 `supported_langs`에 있음 (`PLT-E040`) ⑤ 사이트 비활성화 시 미완료 작업지시·재고가 있으면 경고 (`PLT-W001`) |
 | 처리 (테넌트 생성, 시스템 컨텍스트, `mes_system`) | 1. `tenant` INSERT 2. 기본 역할 10종 복사: `role`(tenant_id NULL) → 테넌트 역할(`is_system=true`) 3. `role_permission` 기본 매핑 복사 4. 첫 관리자 `app_user` + `user_role`(TENANT_ADMIN) 5. 감사로그(tenant_id NULL, action CREATE) |
 | 처리 (사이트) | 1. `site` INSERT/UPDATE 2. 등록자에게 `user_site` 자동 부여 3. 감사로그 |
 | 출력 | tenant_id / site_id |
@@ -389,7 +391,7 @@ stateDiagram-v2
 | 권한 | 조회 `PLT_CONFIG_VIEW`, 변경 `PLT_CONFIG_MANAGE` (SYSTEM 범위는 SYS_ADMIN) |
 | 입력 | config_key, scope, site_id, item_id, value(JSON), memo |
 | 검증 | ① 키가 `ConfigRegistry`에 등록됨 `PLT-E031` ② 범위가 키의 허용 범위 `PLT-E032` ③ 값 타입·허용값·범위 `PLT-E030` ④ site·item 존재 `PLT-E012` |
-| 처리 | 1. upsert (`UNIQUE NULLS NOT DISTINCT (tenant_id, scope, site_id, item_id, config_key)`) 2. 감사로그 3. 설정 캐시 무효화 |
+| 처리 | 1. upsert (고유 키 `uq_config_value`(생성 열 `uk_config_value`가 NULL을 같은 값으로 취급)) 2. 감사로그 3. 설정 캐시 무효화 |
 | 출력 | 저장 값 + 현재 유효 값과 출처 범위 |
 | 이벤트 | 없음 |
 
@@ -465,9 +467,8 @@ next(target, ctx):
     seq   = SQL:
             INSERT INTO numbering_sequence (tenant_id, target, scope_key, last_value)
             VALUES (:tenant, :target, :key, :seq_start)
-            ON CONFLICT (tenant_id, target, scope_key)
-            DO UPDATE SET last_value = numbering_sequence.last_value + 1, updated_at = now()
-            RETURNING last_value
+            ON DUPLICATE KEY UPDATE last_value = last_value + 1, updated_at = current_timestamp(6)
+            RETURNING last_value                              # MariaDB 10.5+. 갱신 후 값을 돌려줌
     if digits(seq) > n of {SEQ:n}: throw PLT-E023          # 롤백되므로 번호 소비 없음
     return render(rule.pattern, vals, lpad(seq, n, '0'))
 ```
@@ -538,7 +539,7 @@ loop every 1s (또는 알림 즉시):
           row = SELECT * FROM outbox_delivery WHERE id = :id AND status = 'PENDING'
                 FOR UPDATE SKIP LOCKED               # 다른 노드가 잡았으면 건너뜀
           if none: ROLLBACK; continue
-          set_config('app.tenant_id', row.tenant_id, true)
+          ctx = RequestContext(tenant = row.tenant_id)   # 구독자도 해당 테넌트 컨텍스트로 처리
           handler(subscriber).handle(event)          # 구독자 업무 처리 (같은 트랜잭션)
           UPDATE outbox_delivery SET status='DONE', done_at=now(), attempts=attempts+1
         COMMIT
@@ -573,8 +574,8 @@ loop every 1s (또는 알림 즉시):
 ```
 run(id, op, fn):                                   # 업무 트랜잭션 안
     hash = sha256(canonicalJson(requestBody without confirmWarnings))
-    inserted = INSERT INTO client_request_log (tenant_id, client_request_id, operation, request_hash, user_id, site_id)
-               VALUES (...) ON CONFLICT DO NOTHING            # 같은 ID가 처리 중이면 여기서 대기(lock_timeout 5s)
+    inserted = INSERT IGNORE INTO client_request_log (tenant_id, client_request_id, operation, request_hash, user_id, site_id)
+               VALUES (...)                                   # 영향 행 1이면 신규. 같은 ID가 처리 중이면 여기서 대기(innodb_lock_wait_timeout 5초)
     if not inserted:
         row = SELECT ... WHERE (tenant_id, client_request_id) = (...)
         if row.operation <> op or row.request_hash <> hash: throw PLT-E016
@@ -595,7 +596,7 @@ run(id, op, fn):                                   # 업무 트랜잭션 안
 
 | ID | 규칙 | 강제 수준 |
 |---|---|---|
-| BR-PLT-01 | 모든 테넌트 데이터 조회·변경은 `app.tenant_id`가 설정된 트랜잭션 안에서 한다 | DB(RLS) |
+| BR-PLT-01 | 모든 테넌트 데이터 조회·변경은 테넌트가 설정된 요청 컨텍스트에서 저장소 기반 클래스를 거쳐 한다 | 응용(저장소 기반 클래스) |
 | BR-PLT-02 | 사용자는 `user_site`에 있는 사이트의 데이터만 처리한다 | 코어 강제 |
 | BR-PLT-03 | 모든 쓰기 API는 `client_request_id`를 받고, 같은 ID 재요청은 저장된 응답을 반환한다 | 코어 강제 |
 | BR-PLT-04 | 한 요청 = 한 트랜잭션. 외부 호출은 트랜잭션 밖(outbox 구독, 커밋 후 처리) | 코어 강제 |
@@ -604,7 +605,7 @@ run(id, op, fn):                                   # 업무 트랜잭션 안
 | BR-PLT-07 | 채번 규칙의 초기화 주기는 패턴의 날짜 토큰과 맞아야 한다(DAILY면 `{DD}` 또는 `{JJJ}`) | 저장 시 검사 |
 | BR-PLT-08 | 이벤트는 업무와 같은 트랜잭션에서 outbox에 기록한다. 직접 발행 금지 | 코어 강제 |
 | BR-PLT-09 | 감사로그·outbox 이벤트는 수정하지 않는다 | DB(트리거) |
-| BR-PLT-10 | 시스템 공통 행(tenant_id NULL)은 테넌트가 수정할 수 없다 | DB(RLS) |
+| BR-PLT-10 | 시스템 공통 행(tenant_id NULL)은 테넌트가 수정할 수 없다 | 응용(`SharedRepository`) |
 | BR-PLT-11 | 로그인 실패가 `plt.login_max_failures`회 이어지면 계정을 `plt.login_lock_minutes`분 잠근다 | 코어 강제 |
 | BR-PLT-12 | 비밀번호·역할·사이트·활성 변경 시 기존 토큰을 무효화한다(`session_epoch`) | 코어 강제 |
 | BR-PLT-13 | 설정 값은 ITEM_SITE > SITE > TENANT > SYSTEM > 코드 기본값 순으로 적용한다 | 코어 강제 |
@@ -625,7 +626,7 @@ run(id, op, fn):                                   # 업무 트랜잭션 안
 | `plt.password_min_length` | TENANT | 8 | 비밀번호 최소 길이 |
 | `plt.login_max_failures` | TENANT | 5 | 연속 실패 허용 횟수 |
 | `plt.login_lock_minutes` | TENANT | 15 | 계정 잠금 시간 |
-| `plt.lock_timeout_ms` | SYSTEM | 5000 | 잠금 대기 제한 |
+| `plt.lock_timeout_ms` | SYSTEM | 5000 | 잠금 대기 제한. 접속 시 `innodb_lock_wait_timeout`(초, 올림)로 반영 |
 | `plt.idempotency_retention_days` | SYSTEM | 7 | 멱등성 기록 보관 |
 | `plt.outbox_max_attempts` | SYSTEM | 10 | 이벤트 전달 최대 시도 |
 | `plt.outbox_retention_days` | SYSTEM | 30 | 전달 완료 이벤트 보관 |
@@ -799,489 +800,452 @@ run(id, op, fn):                                   # 업무 트랜잭션 안
 
 ## 14. DDL
 
-> 실행 순서 첫 번째. 공통 도메인과 RLS 함수를 먼저 만들고, 다른 파트는 이것을 사용만 한다.
-> PK 기본값 `gen_random_uuid()`는 DB 직접 입력(시드·운영 스크립트)용이다. 애플리케이션은 UUID v7을 만들어 넣는다.
+> 실행 순서 첫 번째. MariaDB 10.11 기준. 공통 규칙(§14.1)을 정하고, 다른 파트는 이를 따른다. 문장 구분은 `DELIMITER //`(트리거·프로시저)를 쓰므로 `mariadb` 클라이언트로 실행한다.
+> PK 기본값 `uuid()`는 DB 직접 입력(시드·운영 스크립트)용이다. 애플리케이션은 UUID v7을 만들어 넣는다.
 
-### 14.1 공통 도메인 · 함수 (모든 파트 DDL보다 먼저 실행)
+### 14.1 공통 규칙 (MariaDB)
 
-```sql
-CREATE DOMAIN qty_t    AS numeric(18,6);
-CREATE DOMAIN factor_t AS numeric(38,18) CHECK (VALUE > 0);
-CREATE DOMAIN rate_t   AS numeric(7,4);
-CREATE DOMAIN code_t   AS varchar(30);
+이 파트의 DDL 앞에서 정해 두는 규칙이다. 다른 파트 DDL도 모두 이 규칙을 따른다. (공통 도메인·RLS 함수는 MariaDB에 없어 만들지 않는다.)
 
--- 현재 요청의 테넌트 (설정이 없거나 빈 문자열이면 NULL = 시스템 컨텍스트)
-CREATE OR REPLACE FUNCTION app_current_tenant() RETURNS uuid
-LANGUAGE sql STABLE AS $$
-    SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid
-$$;
-
--- 테넌트 전용 테이블: tenant_id = 현재 테넌트인 행만 읽기·쓰기
--- app.tenant_id 가 없으면 비교 결과가 NULL 이 되어 0행 조회, 쓰기 거부 (오류 없이 차단)
-CREATE OR REPLACE FUNCTION enable_tenant_rls(tbl text) RETURNS void
-LANGUAGE plpgsql AS $$
-DECLARE
-    pol text := 'p_' || tbl || '_tenant';
-BEGIN
-    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
-    IF EXISTS (SELECT 1 FROM pg_policies WHERE tablename = tbl AND policyname = pol) THEN
-        EXECUTE format('DROP POLICY %I ON %I', pol, tbl);
-    END IF;
-    EXECUTE format(
-        'CREATE POLICY %I ON %I '
-        'USING (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid) '
-        'WITH CHECK (tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid)',
-        pol, tbl);
-END
-$$;
-
--- 시스템 공통 + 테넌트 테이블 (tenant_id NULL = 시스템 공통 행)
---  읽기: 시스템 공통 행 + 자기 테넌트 행
---  쓰기: 테넌트 컨텍스트 → 자기 테넌트 행만 / 시스템 컨텍스트(app.tenant_id 없음) → 시스템 공통 행만
-CREATE OR REPLACE FUNCTION enable_shared_rls(tbl text) RETURNS void
-LANGUAGE plpgsql AS $$
-DECLARE
-    pol_r text := 'p_' || tbl || '_shared_read';
-    pol_w text := 'p_' || tbl || '_shared_write';
-    cur   text := 'NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid';
-    p     name;
-BEGIN
-    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
-    FOR p IN SELECT policyname FROM pg_policies
-             WHERE tablename = tbl
-               AND policyname IN ('p_' || tbl || '_tenant', pol_r, pol_w) LOOP
-        EXECUTE format('DROP POLICY %I ON %I', p, tbl);
-    END LOOP;
-    EXECUTE format(
-        'CREATE POLICY %I ON %I FOR SELECT USING (tenant_id IS NULL OR tenant_id = %s)',
-        pol_r, tbl, cur);
-    EXECUTE format(
-        'CREATE POLICY %I ON %I FOR ALL '
-        'USING ((tenant_id IS NULL AND %s IS NULL) OR tenant_id = %s) '
-        'WITH CHECK ((tenant_id IS NULL AND %s IS NULL) OR tenant_id = %s)',
-        pol_w, tbl, cur, cur, cur, cur);
-END
-$$;
-
--- 불변 테이블 보호 (UPDATE·DELETE 금지)
-CREATE OR REPLACE FUNCTION plt_block_mutation() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-    RAISE EXCEPTION 'table % is append-only', TG_TABLE_NAME
-        USING ERRCODE = 'restrict_violation';
-END
-$$;
-```
+| 항목 | MariaDB 규칙 |
+|---|---|
+| 식별자 | `uuid`(10.7+ 네이티브 UUID 타입). 응용이 UUID v7을 만들어 넣고, 기본값 `uuid()`는 직접 입력용 |
+| 수량·계수·비율 | `DECIMAL(18,6)`, `DECIMAL(38,18)`(+ `CHECK (> 0)`), `DECIMAL(7,4)`. 응용은 `decimal.Decimal` |
+| 코드·번호 컬럼 | `VARCHAR(n) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin` (대소문자·끝 공백 구분) |
+| 열거·상태·언어 코드 | `VARCHAR(n) CHARACTER SET ascii COLLATE ascii_bin` |
+| 이름·번역문·메모 | 테이블 기본값 `utf8mb4_unicode_ci` |
+| 로그인 ID | `utf8mb4_unicode_nopad_ci` (대소문자 무시, 끝 공백 구분 → 함수 인덱스 없이 유일 키) |
+| 일시 | `DATETIME(6)` (UTC). 기본값 `current_timestamp(6)` |
+| `ext` · 배열 · 응답 본문 | `JSON`(= LONGTEXT + JSON_VALID 검사). 배열(`text[]`, `uuid[]`)도 JSON 배열 |
+| 외래 키 | 컬럼 정의에 쓴 `REFERENCES`는 MariaDB가 **무시**하므로 항상 `CONSTRAINT fk_… FOREIGN KEY`로 쓴다 |
+| 조건부 유일 인덱스 (`WHERE …`) | MariaDB에 없음 → **보이지 않는 생성 열**(`uk_…`, `INVISIBLE`)에 조건이 참일 때만 키를 넣고 거기에 `UNIQUE`. NULL은 유일 검사에서 제외됨 |
+| NULL을 같은 값으로 보는 유일 키 | `UNIQUE NULLS NOT DISTINCT` 없음 → 생성 열 `uk_…`가 NULL을 `'~'`로 바꾼 키 문자열을 만들고 거기에 `UNIQUE` |
+| 조건부 일반 인덱스 | 조건 없이 같은 컬럼으로 만든다 |
+| GIN(배열 검색) 인덱스 | 없음. 배열 안의 값 검색은 `JSON_CONTAINS`(전체 검사) |
+| 정규식 CHECK | `col REGEXP '…'` (PCRE, 문자열 안의 `\`는 두 번 쓴다) |
+| 불변 테이블 | `BEFORE UPDATE`·`BEFORE DELETE` 트리거를 따로 만들고 `SIGNAL SQLSTATE '45000'`으로 거부 |
+| 재귀 조회 | `lot_trace` 프로시저(재귀 CTE). 경로는 쉼표 구분 문자열 |
+| 행 단위 보안(RLS) | 없음. 저장소 기반 클래스가 `tenant_id` 조건을 강제(§3, §4.1) |
+| 문자 집합 | 서버·DB·테이블 모두 `utf8mb4`, 기본 `utf8mb4_unicode_ci` ([06 환경설정](../06_환경설정/06_MariaDB_다국어_환경설정.md)) |
+| 테이블 옵션 | 모든 테이블 끝에 `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci` |
 
 ### 14.2 테넌트 · 사이트 · 사용자
 
 ```sql
 CREATE TABLE tenant (
-    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_code        code_t       NOT NULL,
+    id                 uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_code        varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     tenant_name        varchar(100) NOT NULL,
-    default_lang       varchar(10)  NOT NULL DEFAULT 'ko',
-    default_time_zone  varchar(50)  NOT NULL DEFAULT 'Asia/Seoul',
-    supported_langs    varchar(10)[] NOT NULL DEFAULT ARRAY['ko','en']::varchar(10)[],
-    is_active          boolean      NOT NULL DEFAULT true,
-    created_at         timestamptz  NOT NULL DEFAULT now(),
-    created_by         uuid         NOT NULL,
-    updated_at         timestamptz  NOT NULL DEFAULT now(),
-    updated_by         uuid         NOT NULL,
-    version            integer      NOT NULL DEFAULT 0,
-    ext                jsonb        NOT NULL DEFAULT '{}'::jsonb,
+    default_lang       varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'ko',
+    default_time_zone  varchar(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'Asia/Seoul',
+    supported_langs    json NOT NULL DEFAULT '["ko","en"]',
+    is_active          boolean NOT NULL DEFAULT true,
+    created_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by         uuid NOT NULL,
+    updated_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by         uuid NOT NULL,
+    version            int NOT NULL DEFAULT 0,
+    ext                json NOT NULL DEFAULT '{}',
     CONSTRAINT uq_tenant_code UNIQUE (tenant_code),
-    CONSTRAINT ck_tenant_code CHECK (tenant_code ~ '^[A-Z0-9_-]+$'),
-    CONSTRAINT ck_tenant_lang CHECK (default_lang = ANY (supported_langs))
-);
+    CONSTRAINT ck_tenant_code CHECK (tenant_code REGEXP '^[A-Z0-9_-]+$'),
+    CONSTRAINT ck_tenant_lang CHECK (JSON_CONTAINS(supported_langs, JSON_QUOTE(default_lang)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 -- tenant 는 tenant_id 가 없다: 자기 행(id)만 조회·수정, 생성·삭제는 시스템 컨텍스트만
-ALTER TABLE tenant ENABLE ROW LEVEL SECURITY;
-CREATE POLICY p_tenant_read ON tenant FOR SELECT
-    USING (id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
-           OR NULLIF(current_setting('app.tenant_id', true), '') IS NULL);
-CREATE POLICY p_tenant_update ON tenant FOR UPDATE
-    USING (id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
-           OR NULLIF(current_setting('app.tenant_id', true), '') IS NULL)
-    WITH CHECK (id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
-           OR NULLIF(current_setting('app.tenant_id', true), '') IS NULL);
-CREATE POLICY p_tenant_insert ON tenant FOR INSERT
-    WITH CHECK (NULLIF(current_setting('app.tenant_id', true), '') IS NULL);
-CREATE POLICY p_tenant_delete ON tenant FOR DELETE
-    USING (NULLIF(current_setting('app.tenant_id', true), '') IS NULL);
 
 -- 로그인 전(테넌트 미설정) 회사 코드 → 테넌트 ID 확인용. 소유자 권한으로 실행
-CREATE OR REPLACE FUNCTION plt_resolve_tenant(p_tenant_code text) RETURNS uuid
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-    SELECT id FROM tenant WHERE tenant_code = upper(p_tenant_code) AND is_active
-$$;
 
 CREATE TABLE site (
-    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id      uuid         NOT NULL REFERENCES tenant(id),
-    site_code      code_t       NOT NULL,
+    id             uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id      uuid NOT NULL,
+    site_code      varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     site_name      varchar(100) NOT NULL,
-    time_zone      varchar(50)  NOT NULL,              -- IANA 이름 (예: Asia/Seoul, Asia/Ho_Chi_Minh)
-    default_lang   varchar(10)  NOT NULL,
-    country_code   char(2),
+    time_zone      varchar(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,              -- IANA 이름 (예: Asia/Seoul, Asia/Ho_Chi_Minh)
+    default_lang   varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    country_code   char(2) CHARACTER SET ascii COLLATE ascii_bin,
     address        varchar(300),
-    is_active      boolean      NOT NULL DEFAULT true,
-    created_at     timestamptz  NOT NULL DEFAULT now(),
-    created_by     uuid         NOT NULL,
-    updated_at     timestamptz  NOT NULL DEFAULT now(),
-    updated_by     uuid         NOT NULL,
-    version        integer      NOT NULL DEFAULT 0,
-    ext            jsonb        NOT NULL DEFAULT '{}'::jsonb,
+    is_active      boolean NOT NULL DEFAULT true,
+    created_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by     uuid NOT NULL,
+    updated_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by     uuid NOT NULL,
+    version        int NOT NULL DEFAULT 0,
+    ext            json NOT NULL DEFAULT '{}',
     CONSTRAINT uq_site_code UNIQUE (tenant_id, site_code),
-    CONSTRAINT ck_site_code CHECK (site_code ~ '^[A-Z0-9_-]+$')
-);
-SELECT enable_tenant_rls('site');
+    CONSTRAINT ck_site_code CHECK (site_code REGEXP '^[A-Z0-9_-]+$'),
+    CONSTRAINT fk_site_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE app_user (
-    id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id             uuid         NOT NULL REFERENCES tenant(id),
-    login_id              varchar(50)  NOT NULL,
+    id                    uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id             uuid NOT NULL,
+    login_id              varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_nopad_ci NOT NULL,
     user_name             varchar(100) NOT NULL,
     email                 varchar(200),
-    password_hash         varchar(255),                 -- argon2id 형식 문자열. API 전용 서비스 사용자는 NULL
-    default_lang          varchar(10),                  -- NULL 이면 사이트 기본 언어
-    default_site_id       uuid         REFERENCES site(id),
+    password_hash         varchar(255) CHARACTER SET ascii COLLATE ascii_bin,                 -- argon2id 형식 문자열. API 전용 서비스 사용자는 NULL
+    default_lang          varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                  -- NULL 이면 사이트 기본 언어
+    default_site_id       uuid,
     worker_id             uuid,                         -- ref: worker(id)  (MD, 사원증 로그인 연결 · 선택)
-    is_service_account    boolean      NOT NULL DEFAULT false,  -- 외부 API(api_client)·공용 단말 계정
-    is_active             boolean      NOT NULL DEFAULT true,
-    must_change_password  boolean      NOT NULL DEFAULT true,
-    failed_login_count    integer      NOT NULL DEFAULT 0,
-    locked_until          timestamptz,
-    password_changed_at   timestamptz,
-    last_login_at         timestamptz,
-    session_epoch         integer      NOT NULL DEFAULT 0,   -- 증가시키면 발급된 토큰 모두 무효
-    created_at            timestamptz  NOT NULL DEFAULT now(),
-    created_by            uuid         NOT NULL,
-    updated_at            timestamptz  NOT NULL DEFAULT now(),
-    updated_by            uuid         NOT NULL,
-    version               integer      NOT NULL DEFAULT 0,
-    ext                   jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    CONSTRAINT ck_app_user_pw CHECK (is_service_account OR password_hash IS NOT NULL)
-);
-CREATE UNIQUE INDEX uq_app_user_login ON app_user (tenant_id, lower(login_id));
-CREATE INDEX ix_app_user_worker ON app_user (tenant_id, worker_id) WHERE worker_id IS NOT NULL;
-SELECT enable_tenant_rls('app_user');
+    is_service_account    boolean NOT NULL DEFAULT false,  -- 외부 API(api_client)·공용 단말 계정
+    is_active             boolean NOT NULL DEFAULT true,
+    must_change_password  boolean NOT NULL DEFAULT true,
+    failed_login_count    int NOT NULL DEFAULT 0,
+    locked_until          datetime(6),
+    password_changed_at   datetime(6),
+    last_login_at         datetime(6),
+    session_epoch         int NOT NULL DEFAULT 0,   -- 증가시키면 발급된 토큰 모두 무효
+    created_at            datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by            uuid NOT NULL,
+    updated_at            datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by            uuid NOT NULL,
+    version               int NOT NULL DEFAULT 0,
+    ext                   json NOT NULL DEFAULT '{}',
+    CONSTRAINT ck_app_user_pw CHECK (is_service_account OR password_hash IS NOT NULL),
+    CONSTRAINT fk_app_user_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id),
+    CONSTRAINT fk_app_user_default_site_id FOREIGN KEY (default_site_id) REFERENCES site(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE UNIQUE INDEX uq_app_user_login ON app_user (tenant_id, login_id);
+CREATE INDEX ix_app_user_worker ON app_user (tenant_id, worker_id);
 ```
 
 ### 14.3 역할 · 권한
 
 ```sql
 CREATE TABLE role (
-    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id          uuid         REFERENCES tenant(id),     -- NULL = 시스템 기본 역할(템플릿)
-    role_code          code_t       NOT NULL,
+    id                 uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id          uuid,     -- NULL = 시스템 기본 역할(템플릿)
+    role_code          varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     role_name          varchar(100) NOT NULL,
     description        varchar(300),
-    is_system          boolean      NOT NULL DEFAULT false,    -- 기본 세트에서 복사된 역할 (코드 변경·삭제 금지)
-    is_active          boolean      NOT NULL DEFAULT true,
-    created_at         timestamptz  NOT NULL DEFAULT now(),
-    created_by         uuid         NOT NULL,
-    updated_at         timestamptz  NOT NULL DEFAULT now(),
-    updated_by         uuid         NOT NULL,
-    version            integer      NOT NULL DEFAULT 0,
-    CONSTRAINT uq_role_code UNIQUE NULLS NOT DISTINCT (tenant_id, role_code),
-    CONSTRAINT ck_role_code CHECK (role_code ~ '^[A-Z0-9_]+$')
-);
-SELECT enable_shared_rls('role');
+    is_system          boolean NOT NULL DEFAULT false,    -- 기본 세트에서 복사된 역할 (코드 변경·삭제 금지)
+    is_active          boolean NOT NULL DEFAULT true,
+    created_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by         uuid NOT NULL,
+    updated_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by         uuid NOT NULL,
+    version            int NOT NULL DEFAULT 0,
+    uk_role_code varchar(78) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), role_code)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_role_code UNIQUE (uk_role_code),
+    CONSTRAINT ck_role_code CHECK (role_code REGEXP '^[A-Z0-9_]+$'),
+    CONSTRAINT fk_role_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE permission (
-    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id          uuid         REFERENCES tenant(id),     -- NULL = 패키지 권한 (애플리케이션이 기동 시 등록)
-    permission_code    varchar(50)  NOT NULL,                  -- {PART}_{ACTION}
-    part_code          varchar(10)  NOT NULL,                  -- PLT, MD, UOM, INV, LOT, WO, PRD, QC, IF, (확장 모듈)
-    name_key           varchar(150) NOT NULL,                  -- 화면 표시 메시지 키
-    is_active          boolean      NOT NULL DEFAULT true,
-    created_at         timestamptz  NOT NULL DEFAULT now(),
-    created_by         uuid         NOT NULL,
-    updated_at         timestamptz  NOT NULL DEFAULT now(),
-    updated_by         uuid         NOT NULL,
-    version            integer      NOT NULL DEFAULT 0,
-    CONSTRAINT uq_permission_code UNIQUE NULLS NOT DISTINCT (tenant_id, permission_code),
-    CONSTRAINT ck_permission_code CHECK (permission_code ~ '^[A-Z]+_[A-Z0-9_]+$')
-);
-SELECT enable_shared_rls('permission');
+    id                 uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id          uuid,     -- NULL = 패키지 권한 (애플리케이션이 기동 시 등록)
+    permission_code    varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- {PART}_{ACTION}
+    part_code          varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- PLT, MD, UOM, INV, LOT, WO, PRD, QC, IF, (확장 모듈)
+    name_key           varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- 화면 표시 메시지 키
+    is_active          boolean NOT NULL DEFAULT true,
+    created_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by         uuid NOT NULL,
+    updated_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by         uuid NOT NULL,
+    version            int NOT NULL DEFAULT 0,
+    uk_permission_code varchar(88) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), permission_code)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_permission_code UNIQUE (uk_permission_code),
+    CONSTRAINT ck_permission_code CHECK (permission_code REGEXP '^[A-Z]+_[A-Z0-9_]+$'),
+    CONSTRAINT fk_permission_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE role_permission (
-    role_id        uuid        NOT NULL REFERENCES role(id),
-    permission_id  uuid        NOT NULL REFERENCES permission(id),
-    tenant_id      uuid        REFERENCES tenant(id),          -- role.tenant_id 와 같은 값
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    created_by     uuid        NOT NULL,
-    PRIMARY KEY (role_id, permission_id)
-);
+    role_id        uuid NOT NULL,
+    permission_id  uuid NOT NULL,
+    tenant_id      uuid,          -- role.tenant_id 와 같은 값
+    created_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by     uuid NOT NULL,
+    PRIMARY KEY (role_id, permission_id),
+    CONSTRAINT fk_role_permission_role_id FOREIGN KEY (role_id) REFERENCES role(id),
+    CONSTRAINT fk_role_permission_permission_id FOREIGN KEY (permission_id) REFERENCES permission(id),
+    CONSTRAINT fk_role_permission_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_role_permission_perm ON role_permission (permission_id);
-SELECT enable_shared_rls('role_permission');
 
 CREATE TABLE user_role (
-    tenant_id   uuid        NOT NULL REFERENCES tenant(id),
-    user_id     uuid        NOT NULL REFERENCES app_user(id),
-    role_id     uuid        NOT NULL REFERENCES role(id),
-    created_at  timestamptz NOT NULL DEFAULT now(),
-    created_by  uuid        NOT NULL,
-    PRIMARY KEY (user_id, role_id)
-);
+    tenant_id   uuid NOT NULL,
+    user_id     uuid NOT NULL,
+    role_id     uuid NOT NULL,
+    created_at  datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by  uuid NOT NULL,
+    PRIMARY KEY (user_id, role_id),
+    CONSTRAINT fk_user_role_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id),
+    CONSTRAINT fk_user_role_user_id FOREIGN KEY (user_id) REFERENCES app_user(id),
+    CONSTRAINT fk_user_role_role_id FOREIGN KEY (role_id) REFERENCES role(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_user_role_role ON user_role (tenant_id, role_id);
-SELECT enable_tenant_rls('user_role');
 
 CREATE TABLE user_site (
-    tenant_id   uuid        NOT NULL REFERENCES tenant(id),
-    user_id     uuid        NOT NULL REFERENCES app_user(id),
-    site_id     uuid        NOT NULL REFERENCES site(id),
-    created_at  timestamptz NOT NULL DEFAULT now(),
-    created_by  uuid        NOT NULL,
-    PRIMARY KEY (user_id, site_id)
-);
+    tenant_id   uuid NOT NULL,
+    user_id     uuid NOT NULL,
+    site_id     uuid NOT NULL,
+    created_at  datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by  uuid NOT NULL,
+    PRIMARY KEY (user_id, site_id),
+    CONSTRAINT fk_user_site_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id),
+    CONSTRAINT fk_user_site_user_id FOREIGN KEY (user_id) REFERENCES app_user(id),
+    CONSTRAINT fk_user_site_site_id FOREIGN KEY (site_id) REFERENCES site(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_user_site_site ON user_site (tenant_id, site_id);
-SELECT enable_tenant_rls('user_site');
 ```
 
 ### 14.4 공통코드 · 다국어
 
 ```sql
 CREATE TABLE code_group (
-    id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id            uuid         REFERENCES tenant(id),   -- NULL = 시스템 공통 그룹
-    group_code           code_t       NOT NULL,
+    id                   uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id            uuid,   -- NULL = 시스템 공통 그룹
+    group_code           varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     group_name           varchar(100) NOT NULL,
     description          varchar(300),
-    allow_tenant_values  boolean      NOT NULL DEFAULT true,   -- 시스템 그룹에 테넌트 값 추가 허용
-    is_active            boolean      NOT NULL DEFAULT true,
-    created_at           timestamptz  NOT NULL DEFAULT now(),
-    created_by           uuid         NOT NULL,
-    updated_at           timestamptz  NOT NULL DEFAULT now(),
-    updated_by           uuid         NOT NULL,
-    version              integer      NOT NULL DEFAULT 0,
-    ext                  jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    CONSTRAINT uq_code_group UNIQUE NULLS NOT DISTINCT (tenant_id, group_code),
-    CONSTRAINT ck_code_group_code CHECK (group_code ~ '^[A-Z0-9_]+$')
-);
-SELECT enable_shared_rls('code_group');
+    allow_tenant_values  boolean NOT NULL DEFAULT true,   -- 시스템 그룹에 테넌트 값 추가 허용
+    is_active            boolean NOT NULL DEFAULT true,
+    created_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by           uuid NOT NULL,
+    updated_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by           uuid NOT NULL,
+    version              int NOT NULL DEFAULT 0,
+    ext                  json NOT NULL DEFAULT '{}',
+    uk_code_group varchar(78) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), group_code)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_code_group UNIQUE (uk_code_group),
+    CONSTRAINT ck_code_group_code CHECK (group_code REGEXP '^[A-Z0-9_]+$'),
+    CONSTRAINT fk_code_group_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE code_value (
-    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id      uuid         REFERENCES tenant(id),         -- NULL = 시스템 공통 값
-    code_group_id  uuid         NOT NULL REFERENCES code_group(id),
-    value_code     code_t       NOT NULL,
+    id             uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id      uuid,         -- NULL = 시스템 공통 값
+    code_group_id  uuid NOT NULL,
+    value_code     varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     value_name     varchar(100) NOT NULL,                      -- 기본 언어 이름. 번역은 i18n_text(entity_type='CODE_VALUE')
-    sort_order     integer      NOT NULL DEFAULT 0,
-    attrs          jsonb        NOT NULL DEFAULT '{}'::jsonb,  -- 예: {"requiresMemo": true}
-    is_active      boolean      NOT NULL DEFAULT true,
-    created_at     timestamptz  NOT NULL DEFAULT now(),
-    created_by     uuid         NOT NULL,
-    updated_at     timestamptz  NOT NULL DEFAULT now(),
-    updated_by     uuid         NOT NULL,
-    version        integer      NOT NULL DEFAULT 0,
-    CONSTRAINT uq_code_value UNIQUE NULLS NOT DISTINCT (tenant_id, code_group_id, value_code),
-    CONSTRAINT ck_code_value_code CHECK (value_code ~ '^[A-Z0-9_-]+$')
-);
+    sort_order     int NOT NULL DEFAULT 0,
+    attrs          json NOT NULL DEFAULT '{}',  -- 예: {"requiresMemo": true}
+    is_active      boolean NOT NULL DEFAULT true,
+    created_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by     uuid NOT NULL,
+    updated_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by     uuid NOT NULL,
+    version        int NOT NULL DEFAULT 0,
+    uk_code_value varchar(115) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), code_group_id, value_code)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_code_value UNIQUE (uk_code_value),
+    CONSTRAINT ck_code_value_code CHECK (value_code REGEXP '^[A-Z0-9_-]+$'),
+    CONSTRAINT fk_code_value_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id),
+    CONSTRAINT fk_code_value_code_group_id FOREIGN KEY (code_group_id) REFERENCES code_group(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_code_value_group ON code_value (code_group_id, sort_order);
-SELECT enable_shared_rls('code_value');
 
 CREATE TABLE i18n_text (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id    uuid         REFERENCES tenant(id),           -- NULL = 시스템 공통 데이터 번역 (표준 단위 등)
-    entity_type  varchar(40)  NOT NULL,                        -- ITEM, UOM, CODE_VALUE, DEFECT_CODE, OPERATION ...
-    entity_id    uuid         NOT NULL,
-    field        varchar(40)  NOT NULL,                        -- name, symbol, description ...
-    lang         varchar(10)  NOT NULL,
+    id           uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id    uuid,           -- NULL = 시스템 공통 데이터 번역 (표준 단위 등)
+    entity_type  varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                        -- ITEM, UOM, CODE_VALUE, DEFECT_CODE, OPERATION ...
+    entity_id    uuid NOT NULL,
+    field        varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                        -- name, symbol, description ...
+    lang         varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     value        text         NOT NULL,
-    created_at   timestamptz  NOT NULL DEFAULT now(),
-    created_by   uuid         NOT NULL,
-    updated_at   timestamptz  NOT NULL DEFAULT now(),
-    updated_by   uuid         NOT NULL,
-    version      integer      NOT NULL DEFAULT 0,
-    CONSTRAINT uq_i18n_text UNIQUE NULLS NOT DISTINCT (tenant_id, entity_type, entity_id, field, lang),
-    CONSTRAINT ck_i18n_text_lang CHECK (lang ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$')
-);
+    created_at   datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by   uuid NOT NULL,
+    updated_at   datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by   uuid NOT NULL,
+    version      int NOT NULL DEFAULT 0,
+    uk_i18n_text varchar(167) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), entity_type, entity_id, field, lang)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_i18n_text UNIQUE (uk_i18n_text),
+    CONSTRAINT ck_i18n_text_lang CHECK (lang REGEXP '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$'),
+    CONSTRAINT fk_i18n_text_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_i18n_text_entity ON i18n_text (entity_type, entity_id, lang);
-SELECT enable_shared_rls('i18n_text');
 
 CREATE TABLE i18n_message_override (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id    uuid         NOT NULL REFERENCES tenant(id),
-    message_key  varchar(150) NOT NULL,                        -- 예: wo.status.released
-    lang         varchar(10)  NOT NULL,
+    id           uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id    uuid NOT NULL,
+    message_key  varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                        -- 예: wo.status.released
+    lang         varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     value        text         NOT NULL,
-    created_at   timestamptz  NOT NULL DEFAULT now(),
-    created_by   uuid         NOT NULL,
-    updated_at   timestamptz  NOT NULL DEFAULT now(),
-    updated_by   uuid         NOT NULL,
-    version      integer      NOT NULL DEFAULT 0,
+    created_at   datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by   uuid NOT NULL,
+    updated_at   datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by   uuid NOT NULL,
+    version      int NOT NULL DEFAULT 0,
     CONSTRAINT uq_i18n_msg_override UNIQUE (tenant_id, message_key, lang),
-    CONSTRAINT ck_i18n_msg_lang CHECK (lang ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$')
-);
-SELECT enable_tenant_rls('i18n_message_override');
+    CONSTRAINT ck_i18n_msg_lang CHECK (lang REGEXP '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$'),
+    CONSTRAINT fk_i18n_message_override_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
 ### 14.5 설정 · 채번
 
 ```sql
 CREATE TABLE config_value (
-    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id   uuid         REFERENCES tenant(id),            -- SYSTEM 범위만 NULL
-    scope       varchar(20)  NOT NULL,                         -- SYSTEM / TENANT / SITE / ITEM_SITE
-    site_id     uuid         REFERENCES site(id),              -- SITE, ITEM_SITE
+    id          uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id   uuid,            -- SYSTEM 범위만 NULL
+    scope       varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                         -- SYSTEM / TENANT / SITE / ITEM_SITE
+    site_id     uuid,              -- SITE, ITEM_SITE
     item_id     uuid,                                          -- ref: item(id)  (MD) ITEM_SITE 만
-    config_key  varchar(100) NOT NULL,                         -- {part}.{snake_key}
-    value       jsonb        NOT NULL,
+    config_key  varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                         -- {part}.{snake_key}
+    value       json NOT NULL,
     memo        varchar(300),
-    created_at  timestamptz  NOT NULL DEFAULT now(),
-    created_by  uuid         NOT NULL,
-    updated_at  timestamptz  NOT NULL DEFAULT now(),
-    updated_by  uuid         NOT NULL,
-    version     integer      NOT NULL DEFAULT 0,
-    CONSTRAINT uq_config_value UNIQUE NULLS NOT DISTINCT (tenant_id, scope, site_id, item_id, config_key),
+    created_at  datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by  uuid NOT NULL,
+    updated_at  datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by  uuid NOT NULL,
+    version     int NOT NULL DEFAULT 0,
+    uk_config_value varchar(233) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), scope, IFNULL(CAST(site_id AS CHAR),'~'), IFNULL(CAST(item_id AS CHAR),'~'), config_key)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_config_value UNIQUE (uk_config_value),
     CONSTRAINT ck_config_scope CHECK (scope IN ('SYSTEM','TENANT','SITE','ITEM_SITE')),
     CONSTRAINT ck_config_scope_cols CHECK (
         (scope = 'SYSTEM'    AND tenant_id IS NULL     AND site_id IS NULL     AND item_id IS NULL) OR
         (scope = 'TENANT'    AND tenant_id IS NOT NULL AND site_id IS NULL     AND item_id IS NULL) OR
         (scope = 'SITE'      AND tenant_id IS NOT NULL AND site_id IS NOT NULL AND item_id IS NULL) OR
         (scope = 'ITEM_SITE' AND tenant_id IS NOT NULL AND site_id IS NOT NULL AND item_id IS NOT NULL)),
-    CONSTRAINT ck_config_key CHECK (config_key ~ '^[a-z]+\.[a-z0-9_]+$')
-);
+    CONSTRAINT ck_config_key CHECK (config_key REGEXP '^[a-z]+\\.[a-z0-9_]+$'),
+    CONSTRAINT fk_config_value_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id),
+    CONSTRAINT fk_config_value_site_id FOREIGN KEY (site_id) REFERENCES site(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_config_lookup ON config_value (tenant_id, config_key);
-SELECT enable_shared_rls('config_value');
 
 CREATE TABLE numbering_rule (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id     uuid         REFERENCES tenant(id),          -- NULL = 시스템 기본 규칙
-    site_id       uuid         REFERENCES site(id),            -- NULL = 테넌트 공통
-    target        varchar(30)  NOT NULL,                       -- LOT_RM, LOT_SF, LOT_FG, LOT_SPLIT, RECEIPT, WORK_ORDER ...
-    pattern       varchar(100) NOT NULL,                       -- 예: {PFX}{YY}{MM}{DD}-{SEQ:4}
-    prefix        varchar(10),                                 -- {PFX} 값
-    reset_policy  varchar(10)  NOT NULL DEFAULT 'DAILY',
-    seq_start     integer      NOT NULL DEFAULT 1,
+    id            uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id     uuid,          -- NULL = 시스템 기본 규칙
+    site_id       uuid,            -- NULL = 테넌트 공통
+    target        varchar(30) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                       -- LOT_RM, LOT_SF, LOT_FG, LOT_SPLIT, RECEIPT, WORK_ORDER ...
+    pattern       varchar(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                       -- 예: {PFX}{YY}{MM}{DD}-{SEQ:4}
+    prefix        varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                                 -- {PFX} 값
+    reset_policy  varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'DAILY',
+    seq_start     int NOT NULL DEFAULT 1,
     description   varchar(300),
-    is_active     boolean      NOT NULL DEFAULT true,
-    created_at    timestamptz  NOT NULL DEFAULT now(),
-    created_by    uuid         NOT NULL,
-    updated_at    timestamptz  NOT NULL DEFAULT now(),
-    updated_by    uuid         NOT NULL,
-    version       integer      NOT NULL DEFAULT 0,
-    CONSTRAINT uq_numbering_rule UNIQUE NULLS NOT DISTINCT (tenant_id, site_id, target),
+    is_active     boolean NOT NULL DEFAULT true,
+    created_at    datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by    uuid NOT NULL,
+    updated_at    datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by    uuid NOT NULL,
+    version       int NOT NULL DEFAULT 0,
+    uk_numbering_rule varchar(105) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), IFNULL(CAST(site_id AS CHAR),'~'), target)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_numbering_rule UNIQUE (uk_numbering_rule),
     CONSTRAINT ck_numbering_reset CHECK (reset_policy IN ('NONE','DAILY','MONTHLY','YEARLY','PARENT')),
     CONSTRAINT ck_numbering_site CHECK (site_id IS NULL OR tenant_id IS NOT NULL),
-    CONSTRAINT ck_numbering_seq CHECK (pattern ~ '\{SEQ:[1-9][0-9]?\}' AND seq_start >= 0),
-    CONSTRAINT ck_numbering_target CHECK (target ~ '^[A-Z][A-Z0-9_]*$')
-);
-SELECT enable_shared_rls('numbering_rule');
+    CONSTRAINT ck_numbering_seq CHECK (pattern REGEXP '\\{SEQ:[1-9][0-9]?\\}' AND seq_start >= 0),
+    CONSTRAINT ck_numbering_target CHECK (target REGEXP '^[A-Z][A-Z0-9_]*$'),
+    CONSTRAINT fk_numbering_rule_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id),
+    CONSTRAINT fk_numbering_rule_site_id FOREIGN KEY (site_id) REFERENCES site(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE numbering_sequence (
-    tenant_id   uuid         NOT NULL REFERENCES tenant(id),
-    target      varchar(30)  NOT NULL,
-    scope_key   varchar(200) NOT NULL,                         -- 예: 'D:20261201' , 'D:20261201|S:HS' , 'P:S261202-0001'
+    tenant_id   uuid NOT NULL,
+    target      varchar(30) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    scope_key   varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                         -- 예: 'D:20261201' , 'D:20261201|S:HS' , 'P:S261202-0001'
     last_value  bigint       NOT NULL,
-    created_at  timestamptz  NOT NULL DEFAULT now(),
-    updated_at  timestamptz  NOT NULL DEFAULT now(),
-    PRIMARY KEY (tenant_id, target, scope_key)
-);
-SELECT enable_tenant_rls('numbering_sequence');
+    created_at  datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_at  datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    PRIMARY KEY (tenant_id, target, scope_key),
+    CONSTRAINT fk_numbering_sequence_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
 ### 14.6 감사로그 · 멱등성 · 이벤트(outbox)
 
 ```sql
 CREATE TABLE audit_log (
-    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id          uuid         REFERENCES tenant(id),     -- NULL = 시스템 범위 작업 (테넌트 생성, SYSTEM 설정)
+    id                 uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id          uuid,     -- NULL = 시스템 범위 작업 (테넌트 생성, SYSTEM 설정)
     site_id            uuid,                                   -- 사이트 소속 대상일 때 (FK 없음: 이력 보존)
-    entity_type        varchar(40)  NOT NULL,                  -- 테이블 이름 대문자 (ITEM, APP_USER, CONFIG_VALUE ...)
+    entity_type        varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                  -- 테이블 이름 대문자 (ITEM, APP_USER, CONFIG_VALUE ...)
     entity_id          uuid,
-    entity_no          varchar(100),                           -- 코드·번호 (검색용)
-    action             varchar(30)  NOT NULL,                  -- CREATE, UPDATE, DEACTIVATE, STATUS_FORCE, CANCEL ...
-    before_data        jsonb,
-    after_data         jsonb,
-    changed_fields     text[],
-    reason_code        code_t,
+    entity_no          varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                           -- 코드·번호 (검색용)
+    action             varchar(30) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                  -- CREATE, UPDATE, DEACTIVATE, STATUS_FORCE, CANCEL ...
+    before_data        json,
+    after_data         json,
+    changed_fields     json,
+    reason_code        varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     reason             text,
-    actor_type         varchar(20)  NOT NULL DEFAULT 'USER',
+    actor_type         varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'USER',
     user_id            uuid,                                   -- 사용자 또는 api_client 서비스 사용자
     worker_id          uuid,                                   -- 단말 작업자 (있을 때)
-    client_request_id  varchar(64),
-    ip_address         inet,
+    client_request_id  varchar(64) CHARACTER SET ascii COLLATE ascii_bin,
+    ip_address         varchar(45) CHARACTER SET ascii COLLATE ascii_bin,
     user_agent         varchar(300),
-    occurred_at        timestamptz  NOT NULL DEFAULT now(),
-    CONSTRAINT ck_audit_action CHECK (action ~ '^[A-Z][A-Z0-9_]*$'),
-    CONSTRAINT ck_audit_actor CHECK (actor_type IN ('USER','API_CLIENT','SYSTEM'))
-);
+    occurred_at        datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    CONSTRAINT ck_audit_action CHECK (action REGEXP '^[A-Z][A-Z0-9_]*$'),
+    CONSTRAINT ck_audit_actor CHECK (actor_type IN ('USER','API_CLIENT','SYSTEM')),
+    CONSTRAINT fk_audit_log_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_audit_entity ON audit_log (tenant_id, entity_type, entity_id, occurred_at DESC);
-CREATE INDEX ix_audit_time   ON audit_log (tenant_id, occurred_at DESC);
-CREATE INDEX ix_audit_user   ON audit_log (tenant_id, user_id, occurred_at DESC);
+CREATE INDEX ix_audit_time ON audit_log (tenant_id, occurred_at DESC);
+CREATE INDEX ix_audit_user ON audit_log (tenant_id, user_id, occurred_at DESC);
 -- 테넌트 행은 그 테넌트만, 시스템 행(tenant_id NULL)은 시스템 컨텍스트만 조회
-ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
-CREATE POLICY p_audit_log_tenant ON audit_log
-    USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
-           OR (tenant_id IS NULL AND NULLIF(current_setting('app.tenant_id', true), '') IS NULL))
-    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
-           OR (tenant_id IS NULL AND NULLIF(current_setting('app.tenant_id', true), '') IS NULL));
-CREATE TRIGGER tg_audit_log_immutable BEFORE UPDATE OR DELETE ON audit_log
-    FOR EACH ROW EXECUTE FUNCTION plt_block_mutation();
+DELIMITER //
+CREATE TRIGGER tg_audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PLT audit_log is append-only';
+END//
+CREATE TRIGGER tg_audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PLT audit_log is append-only';
+END//
+DELIMITER ;
 
 CREATE TABLE client_request_log (
-    tenant_id          uuid         NOT NULL REFERENCES tenant(id),
-    client_request_id  varchar(64)  NOT NULL,
-    operation          varchar(60)  NOT NULL,                  -- 예: PRD.reportOperation
-    request_hash       char(64)     NOT NULL,                  -- 요청 본문 SHA-256 (같은 ID 다른 요청 검출)
-    user_id            uuid         NOT NULL,
+    tenant_id          uuid NOT NULL,
+    client_request_id  varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    operation          varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- 예: PRD.reportOperation
+    request_hash       char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                  -- 요청 본문 SHA-256 (같은 ID 다른 요청 검출)
+    user_id            uuid NOT NULL,
     site_id            uuid,
     response_status    smallint,
-    response           jsonb,                                  -- 처리 완료 시 저장. 재요청 시 그대로 반환
-    created_at         timestamptz  NOT NULL DEFAULT now(),
-    completed_at       timestamptz,
+    response           json,                                  -- 처리 완료 시 저장. 재요청 시 그대로 반환
+    created_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    completed_at       datetime(6),
     PRIMARY KEY (tenant_id, client_request_id),
-    CONSTRAINT ck_crl_id CHECK (client_request_id ~ '^[0-9A-Za-z-]{8,64}$')
-);
+    CONSTRAINT ck_crl_id CHECK (client_request_id REGEXP '^[0-9A-Za-z-]{8,64}$'),
+    CONSTRAINT fk_client_request_log_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_crl_created ON client_request_log (created_at);
-SELECT enable_tenant_rls('client_request_log');
 
 CREATE TABLE outbox_event (
-    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),   -- = eventId
-    tenant_id          uuid         NOT NULL REFERENCES tenant(id),
+    id                 uuid PRIMARY KEY DEFAULT uuid(),   -- = eventId
+    tenant_id          uuid NOT NULL,
     site_id            uuid,
-    event_type         varchar(60)  NOT NULL,                  -- PascalCase 과거형
-    event_version      integer      NOT NULL DEFAULT 1,
-    aggregate_type     varchar(30)  NOT NULL,                  -- LOT, WORK_ORDER, SHIPMENT ...
-    aggregate_id       uuid         NOT NULL,
-    aggregate_no       varchar(50),
+    event_type         varchar(60) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                  -- PascalCase 과거형
+    event_version      int NOT NULL DEFAULT 1,
+    aggregate_type     varchar(30) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                  -- LOT, WORK_ORDER, SHIPMENT ...
+    aggregate_id       uuid NOT NULL,
+    aggregate_no       varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     user_id            uuid,
-    client_request_id  varchar(64),                            -- 원인 요청 추적
-    payload            jsonb        NOT NULL,                  -- 공통 페이로드 전체 (§4.12)
-    occurred_at        timestamptz  NOT NULL DEFAULT now(),
-    CONSTRAINT ck_outbox_type CHECK (event_type ~ '^[A-Z][A-Za-z0-9]+$')
-);
-CREATE INDEX ix_outbox_event_agg  ON outbox_event (tenant_id, aggregate_type, aggregate_id, occurred_at);
+    client_request_id  varchar(64) CHARACTER SET ascii COLLATE ascii_bin,                            -- 원인 요청 추적
+    payload            json NOT NULL,                  -- 공통 페이로드 전체 (§4.12)
+    occurred_at        datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    CONSTRAINT ck_outbox_type CHECK (event_type REGEXP '^[A-Z][A-Za-z0-9]+$'),
+    CONSTRAINT fk_outbox_event_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_outbox_event_agg ON outbox_event (tenant_id, aggregate_type, aggregate_id, occurred_at);
 CREATE INDEX ix_outbox_event_type ON outbox_event (tenant_id, event_type, occurred_at);
-SELECT enable_tenant_rls('outbox_event');
-CREATE TRIGGER tg_outbox_event_immutable BEFORE UPDATE ON outbox_event
-    FOR EACH ROW EXECUTE FUNCTION plt_block_mutation();
+DELIMITER //
+CREATE TRIGGER tg_outbox_event_no_update BEFORE UPDATE ON outbox_event FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PLT outbox_event is append-only';
+END//
+DELIMITER ;
 
 -- 구독자별 전달 상태 (이벤트 1건 × 구독자 1건). 기준 문서 §5 에 추가 제안하는 테이블
 CREATE TABLE outbox_delivery (
-    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id        uuid         NOT NULL REFERENCES tenant(id),
-    event_id         uuid         NOT NULL REFERENCES outbox_event(id),
-    subscriber       varchar(100) NOT NULL,                    -- 예: QC.IncomingInspectionRequester, IF.ErpOutbound
-    aggregate_id     uuid         NOT NULL,                    -- 순서 보장용 (outbox_event 복사)
-    occurred_at      timestamptz  NOT NULL,                    -- 순서 보장용 (outbox_event 복사)
-    status           varchar(20)  NOT NULL DEFAULT 'PENDING',
-    attempts         integer      NOT NULL DEFAULT 0,
-    next_attempt_at  timestamptz  NOT NULL DEFAULT now(),
-    last_error_code  varchar(20),
+    id               uuid PRIMARY KEY DEFAULT uuid(),
+    tenant_id        uuid NOT NULL,
+    event_id         uuid NOT NULL,
+    subscriber       varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                    -- 예: QC.IncomingInspectionRequester, IF.ErpOutbound
+    aggregate_id     uuid NOT NULL,                    -- 순서 보장용 (outbox_event 복사)
+    occurred_at      datetime(6) NOT NULL,                    -- 순서 보장용 (outbox_event 복사)
+    status           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'PENDING',
+    attempts         int NOT NULL DEFAULT 0,
+    next_attempt_at  datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    last_error_code  varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     last_error       text,
-    done_at          timestamptz,
-    created_at       timestamptz  NOT NULL DEFAULT now(),
-    updated_at       timestamptz  NOT NULL DEFAULT now(),
+    done_at          datetime(6),
+    created_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
     CONSTRAINT uq_outbox_delivery UNIQUE (event_id, subscriber),
-    CONSTRAINT ck_outbox_delivery_status CHECK (status IN ('PENDING','DONE','FAILED'))
-);
-CREATE INDEX ix_outbox_delivery_due   ON outbox_delivery (next_attempt_at) WHERE status = 'PENDING';
-CREATE INDEX ix_outbox_delivery_order ON outbox_delivery (subscriber, aggregate_id, occurred_at) WHERE status <> 'DONE';
-CREATE INDEX ix_outbox_delivery_fail  ON outbox_delivery (tenant_id, updated_at DESC) WHERE status = 'FAILED';
-SELECT enable_tenant_rls('outbox_delivery');
+    CONSTRAINT ck_outbox_delivery_status CHECK (status IN ('PENDING','DONE','FAILED')),
+    CONSTRAINT fk_outbox_delivery_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenant(id),
+    CONSTRAINT fk_outbox_delivery_event_id FOREIGN KEY (event_id) REFERENCES outbox_event(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_outbox_delivery_due ON outbox_delivery (next_attempt_at);
+CREATE INDEX ix_outbox_delivery_order ON outbox_delivery (subscriber, aggregate_id, occurred_at);
+CREATE INDEX ix_outbox_delivery_fail ON outbox_delivery (tenant_id, updated_at DESC);
 ```
 
 ### 14.7 시드 데이터 (시스템 공통 행만, tenant_id NULL)
@@ -1295,72 +1259,64 @@ SELECT enable_tenant_rls('outbox_delivery');
 INSERT INTO role (tenant_id, role_code, role_name, description, is_system, created_by, updated_by)
 SELECT NULL, v.code, v.name, v.descr, true,
        '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'
-FROM (VALUES
-  ('SYS_ADMIN',    '시스템 관리자', '테넌트 생성, 시스템 설정 (패키지 공급사)'),
-  ('TENANT_ADMIN', '고객사 관리자', '사용자·권한·설정·기준정보 전체'),
-  ('MASTER_MGR',   '기준정보 담당', '품목·BOM·라우팅·검사기준'),
-  ('PLANNER',      '생산관리',     '작업지시 생성·확정·마감'),
-  ('WAREHOUSE',    '자재·창고',    '입고, 이동, 불출, 출하, 조정 요청'),
-  ('OPERATOR',     '작업자',       '작업 시작, 투입, 실적'),
-  ('LEADER',       '반장·조장',    '작업자 업무 + 실적 취소, 작업지시 보류'),
-  ('QC',           '품질',         '검사, 판정, 보류·해제, 특채 요청'),
-  ('QC_MGR',       '품질 관리자',  '특채 승인, 불합격 처리 확정'),
-  ('VIEWER',       '조회',         '조회·리포트')
-) AS v(code, name, descr);
+FROM (SELECT 'SYS_ADMIN' AS code, '시스템 관리자' AS name, '테넌트 생성, 시스템 설정 (패키지 공급사)' AS descr
+  UNION ALL SELECT 'TENANT_ADMIN', '고객사 관리자', '사용자·권한·설정·기준정보 전체'
+  UNION ALL SELECT 'MASTER_MGR', '기준정보 담당', '품목·BOM·라우팅·검사기준'
+  UNION ALL SELECT 'PLANNER', '생산관리', '작업지시 생성·확정·마감'
+  UNION ALL SELECT 'WAREHOUSE', '자재·창고', '입고, 이동, 불출, 출하, 조정 요청'
+  UNION ALL SELECT 'OPERATOR', '작업자', '작업 시작, 투입, 실적'
+  UNION ALL SELECT 'LEADER', '반장·조장', '작업자 업무 + 실적 취소, 작업지시 보류'
+  UNION ALL SELECT 'QC', '품질', '검사, 판정, 보류·해제, 특채 요청'
+  UNION ALL SELECT 'QC_MGR', '품질 관리자', '특채 승인, 불합격 처리 확정'
+  UNION ALL SELECT 'VIEWER', '조회', '조회·리포트') AS v;
 
 -- 시스템 기본 채번 규칙 (기준 문서 §4.16)
 INSERT INTO numbering_rule (tenant_id, site_id, target, pattern, prefix, reset_policy, description, created_by, updated_by)
 SELECT NULL, NULL, v.target, v.pattern, v.pfx, v.reset, v.descr,
        '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'
-FROM (VALUES
-  ('LOT_RM',       '{PFX}{YY}{MM}{DD}-{SEQ:4}', 'R',   'DAILY',  '자재 LOT'),
-  ('LOT_SF',       '{PFX}{YY}{MM}{DD}-{SEQ:4}', 'S',   'DAILY',  '반제품 LOT'),
-  ('LOT_FG',       '{PFX}{YY}{MM}{DD}-{SEQ:4}', 'P',   'DAILY',  '완제품 LOT'),
-  ('LOT_SPLIT',    '{PARENT}-{SEQ:2}',          NULL,  'PARENT', '분할 LOT'),
-  ('RECEIPT',      '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'RC',  'DAILY',  '입고'),
-  ('WORK_ORDER',   '{PFX}-{YY}{MM}{DD}-{SEQ:3}','WO',  'DAILY',  '작업지시'),
-  ('MAT_REQUEST',  '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'MR',  'DAILY',  '자재 요청'),
-  ('INSP_REQUEST', '{PFX}{YY}{MM}{DD}-{SEQ:4}', 'IR',  'DAILY',  '검사 의뢰'),
-  ('SHIP_ORDER',   '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'SO',  'DAILY',  '출하 지시'),
-  ('SHIPMENT',     '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'SH',  'DAILY',  '출하'),
-  ('ADJUSTMENT',   '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'AJ',  'DAILY',  '재고 조정')
-) AS v(target, pattern, pfx, reset, descr);
+FROM (SELECT 'LOT_RM' AS target, '{PFX}{YY}{MM}{DD}-{SEQ:4}' AS pattern, 'R' AS pfx, 'DAILY' AS reset, '자재 LOT' AS descr
+  UNION ALL SELECT 'LOT_SF', '{PFX}{YY}{MM}{DD}-{SEQ:4}', 'S', 'DAILY', '반제품 LOT'
+  UNION ALL SELECT 'LOT_FG', '{PFX}{YY}{MM}{DD}-{SEQ:4}', 'P', 'DAILY', '완제품 LOT'
+  UNION ALL SELECT 'LOT_SPLIT', '{PARENT}-{SEQ:2}', NULL, 'PARENT', '분할 LOT'
+  UNION ALL SELECT 'RECEIPT', '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'RC', 'DAILY', '입고'
+  UNION ALL SELECT 'WORK_ORDER', '{PFX}-{YY}{MM}{DD}-{SEQ:3}', 'WO', 'DAILY', '작업지시'
+  UNION ALL SELECT 'MAT_REQUEST', '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'MR', 'DAILY', '자재 요청'
+  UNION ALL SELECT 'INSP_REQUEST', '{PFX}{YY}{MM}{DD}-{SEQ:4}', 'IR', 'DAILY', '검사 의뢰'
+  UNION ALL SELECT 'SHIP_ORDER', '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'SO', 'DAILY', '출하 지시'
+  UNION ALL SELECT 'SHIPMENT', '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'SH', 'DAILY', '출하'
+  UNION ALL SELECT 'ADJUSTMENT', '{PFX}{YY}{MM}{DD}-{SEQ:3}', 'AJ', 'DAILY', '재고 조정') AS v;
 
 -- 시스템 공통코드 그룹 (값은 테넌트가 추가 가능)
 INSERT INTO code_group (tenant_id, group_code, group_name, description, allow_tenant_values, created_by, updated_by)
 SELECT NULL, v.code, v.name, v.descr, true,
        '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'
-FROM (VALUES
-  ('HOLD_REASON',     '보류 사유',       'LOT·작업지시 보류'),
-  ('RELEASE_REASON',  '보류 해제 사유',  'LOT·작업지시 보류 해제'),
-  ('CANCEL_REASON',   '취소 사유',       '실적·문서 취소'),
-  ('ADJUST_REASON',   '재고 조정 사유',  '재고 조정'),
-  ('SCRAP_REASON',    '폐기 사유',       '재고 폐기'),
-  ('REPRINT_REASON',  '라벨 재발행 사유','LOT 라벨 재발행'),
-  ('DOWNTIME_REASON', '비가동 사유',     '설비 비가동 (2차 OEE)')
-) AS v(code, name, descr);
+FROM (SELECT 'HOLD_REASON' AS code, '보류 사유' AS name, 'LOT·작업지시 보류' AS descr
+  UNION ALL SELECT 'RELEASE_REASON', '보류 해제 사유', 'LOT·작업지시 보류 해제'
+  UNION ALL SELECT 'CANCEL_REASON', '취소 사유', '실적·문서 취소'
+  UNION ALL SELECT 'ADJUST_REASON', '재고 조정 사유', '재고 조정'
+  UNION ALL SELECT 'SCRAP_REASON', '폐기 사유', '재고 폐기'
+  UNION ALL SELECT 'REPRINT_REASON', '라벨 재발행 사유', 'LOT 라벨 재발행'
+  UNION ALL SELECT 'DOWNTIME_REASON', '비가동 사유', '설비 비가동 (2차 OEE)') AS v;
 
 INSERT INTO code_value (tenant_id, code_group_id, value_code, value_name, sort_order, created_by, updated_by)
 SELECT NULL, g.id, v.code, v.name, v.ord,
        '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'
-FROM (VALUES
-  ('HOLD_REASON',    'QUALITY_SUSPECT', '품질 의심',    10),
-  ('HOLD_REASON',    'CUSTOMER_CLAIM',  '고객 클레임',  20),
-  ('HOLD_REASON',    'OTHER',           '기타',         99),
-  ('RELEASE_REASON', 'INSPECTED_OK',    '재검사 이상 없음', 10),
-  ('RELEASE_REASON', 'OTHER',           '기타',         99),
-  ('CANCEL_REASON',  'INPUT_ERROR',     '입력 오류',    10),
-  ('CANCEL_REASON',  'OTHER',           '기타',         99),
-  ('ADJUST_REASON',  'COUNT_DIFF',      '실사 차이',    10),
-  ('ADJUST_REASON',  'OTHER',           '기타',         99),
-  ('SCRAP_REASON',   'DAMAGED',         '파손',         10),
-  ('SCRAP_REASON',   'EXPIRED',         '유효기간 경과',20),
-  ('SCRAP_REASON',   'OTHER',           '기타',         99),
-  ('REPRINT_REASON', 'DAMAGED',         '라벨 훼손',    10),
-  ('REPRINT_REASON', 'LOST',            '라벨 분실',    20),
-  ('REPRINT_REASON', 'PRINT_FAILED',    '출력 실패',    30),
-  ('REPRINT_REASON', 'OTHER',           '기타',         99)
-) AS v(grp, code, name, ord)
+FROM (SELECT 'HOLD_REASON' AS grp, 'QUALITY_SUSPECT' AS code, '품질 의심' AS name, 10 AS ord
+  UNION ALL SELECT 'HOLD_REASON', 'CUSTOMER_CLAIM', '고객 클레임', 20
+  UNION ALL SELECT 'HOLD_REASON', 'OTHER', '기타', 99
+  UNION ALL SELECT 'RELEASE_REASON', 'INSPECTED_OK', '재검사 이상 없음', 10
+  UNION ALL SELECT 'RELEASE_REASON', 'OTHER', '기타', 99
+  UNION ALL SELECT 'CANCEL_REASON', 'INPUT_ERROR', '입력 오류', 10
+  UNION ALL SELECT 'CANCEL_REASON', 'OTHER', '기타', 99
+  UNION ALL SELECT 'ADJUST_REASON', 'COUNT_DIFF', '실사 차이', 10
+  UNION ALL SELECT 'ADJUST_REASON', 'OTHER', '기타', 99
+  UNION ALL SELECT 'SCRAP_REASON', 'DAMAGED', '파손', 10
+  UNION ALL SELECT 'SCRAP_REASON', 'EXPIRED', '유효기간 경과', 20
+  UNION ALL SELECT 'SCRAP_REASON', 'OTHER', '기타', 99
+  UNION ALL SELECT 'REPRINT_REASON', 'DAMAGED', '라벨 훼손', 10
+  UNION ALL SELECT 'REPRINT_REASON', 'LOST', '라벨 분실', 20
+  UNION ALL SELECT 'REPRINT_REASON', 'PRINT_FAILED', '출력 실패', 30
+  UNION ALL SELECT 'REPRINT_REASON', 'OTHER', '기타', 99) AS v
 JOIN code_group g ON g.group_code = v.grp AND g.tenant_id IS NULL;
 ```
 
@@ -1370,8 +1326,8 @@ JOIN code_group g ON g.group_code = v.grp AND g.tenant_id IS NULL;
 
 | ID | 시나리오 | 기대 결과 |
 |---|---|---|
-| TS-PLT-01 | `mes_app`으로 `app.tenant_id` 없이 `site` 조회 | 오류 없이 0행 |
-| TS-PLT-02 | 테넌트 A 컨텍스트에서 테넌트 B의 `tenant_id`로 INSERT | RLS 정책 위반 오류 |
+| TS-PLT-01 | 테넌트가 없는 요청 컨텍스트로 `site` 조회 | 저장소 기반 클래스가 쿼리를 실행하지 않고 예외 |
+| TS-PLT-02 | 테넌트 A 컨텍스트에서 테넌트 B의 `tenant_id`로 INSERT | 저장소 기반 클래스가 거부(`tenant_id`를 요청 테넌트로 채우므로 B 값은 무시되거나 오류) |
 | TS-PLT-03 | 트랜잭션 범위로 tenant 설정 후 커밋, 같은 연결에서 다시 조회 | 빈 문자열이 되어도 오류 없이 0행 |
 | TS-PLT-04 | 테넌트 컨텍스트에서 `role` 조회 | 시스템 기본 역할 10개 + 자기 역할만 보임 |
 | TS-PLT-05 | 테넌트 컨텍스트에서 시스템 행(`tenant_id NULL`) UPDATE·INSERT | 0행 갱신 / 정책 위반 |
@@ -1429,3 +1385,4 @@ JOIN code_group g ON g.group_code = v.grp AND g.tenant_id IS NULL;
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. v0.1 LOT 명세의 채번·멱등성·outbox·RLS 내용을 PLT로 옮기고 확장 |
+| v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |

@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-MD |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 흐름 | [FLOW-MD 기준정보 처리흐름](../04_처리흐름/FLOW-MD_기준정보.md) |
@@ -543,7 +543,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 
 **근무조 검증**: `startTime ≠ endTime`(`MD-E052`) → `crosses_midnight`는 서버가 `endTime ≤ startTime`으로 계산(입력 무시) → 같은 사이트의 활성 근무조와 시간대 겹침은 WARN(`MD-E053`).
 
-**업무 일자·근무조 결정 서비스** `ShiftQuery.resolve(siteId, at: timestamptz) → {shiftId, shiftCode, businessDate}`
+**업무 일자·근무조 결정 서비스** `ShiftQuery.resolve(siteId, at: datetime(UTC)) → {shiftId, shiftCode, businessDate}`
 1. `at`을 사이트 시간대(PLT `site`)의 현지 시각 `t`, 현지 날짜 `d`로 바꾼다.
 2. 활성 근무조를 `sort_order`순으로 보며 `t`가 속하는 근무조를 찾는다.
    - 자정을 넘지 않는 근무조: `start ≤ t < end` → 업무 일자 `d`.
@@ -889,7 +889,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 
 ## 14. DDL
 
-> PostgreSQL 16. PLT가 만든 도메인(`qty_t`, `factor_t`, `rate_t`, `code_t`), `site`, `app_user`, 함수 `enable_tenant_rls`를 사용한다.
+> MariaDB 10.11. PLT §14.1의 공통 규칙(DECIMAL 정밀도, 코드 컬럼 정렬 규칙)과 `site`, `app_user`를 사용한다.
 > 실행 순서상 UOM은 MD 뒤이므로 `uom`을 가리키는 컬럼은 FK 없이 `uuid` + 주석 `-- ref: uom(id)`로 둔다. UOM의 `item_uom.item_id`가 `item(id)`를 FK로 참조한다.
 > 다른 파트(LOT, INV, WO, PRD, QC)는 이 테이블들을 ALTER 하지 않는다.
 
@@ -899,67 +899,68 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 -- ===== 공정 마스터 (테넌트 공통) =====
 CREATE TABLE operation (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    op_code             code_t      NOT NULL,
+    tenant_id           uuid NOT NULL,
+    op_code             varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     op_name             varchar(200) NOT NULL,              -- 기본 언어. 번역은 i18n_text(entity_type='OPERATION')
-    op_category         varchar(20),                        -- 공통코드 OP_CATEGORY (PRESS, WELD, PAINT, ASSY, INJECTION ...)
-    default_lot_policy  varchar(10) NOT NULL DEFAULT 'KEEP',
-    default_qc_required boolean     NOT NULL DEFAULT false,
+    op_category         varchar(20) CHARACTER SET ascii COLLATE ascii_bin,                        -- 공통코드 OP_CATEGORY (PRESS, WELD, PAINT, ASSY, INJECTION ...)
+    default_lot_policy  varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'KEEP',
+    default_qc_required boolean NOT NULL DEFAULT false,
     description         text,
-    is_active           boolean     NOT NULL DEFAULT true,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    is_active           boolean NOT NULL DEFAULT true,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_operation_code UNIQUE (tenant_id, op_code),
     CONSTRAINT ck_operation_lot_policy CHECK (default_lot_policy IN ('KEEP','NEW_LOT'))
-);
-SELECT enable_tenant_rls('operation');
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ===== 작업장·라인 (사이트 소속, 계층) =====
 CREATE TABLE work_center (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL REFERENCES site(id),
-    work_center_code    code_t      NOT NULL,
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    work_center_code    varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     work_center_name    varchar(200) NOT NULL,
-    work_center_type    varchar(10) NOT NULL,               -- AREA 작업장 / LINE 라인
-    parent_id           uuid        REFERENCES work_center(id),
-    sort_order          integer     NOT NULL DEFAULT 0,
-    is_active           boolean     NOT NULL DEFAULT true,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    work_center_type    varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- AREA 작업장 / LINE 라인
+    parent_id           uuid,
+    sort_order          int NOT NULL DEFAULT 0,
+    is_active           boolean NOT NULL DEFAULT true,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_work_center_code UNIQUE (tenant_id, site_id, work_center_code),
     CONSTRAINT ck_work_center_type CHECK (work_center_type IN ('AREA','LINE')),
-    CONSTRAINT ck_work_center_parent CHECK (parent_id IS NULL OR parent_id <> id)
-);
+    CONSTRAINT ck_work_center_parent CHECK (parent_id IS NULL OR parent_id <> id),
+    CONSTRAINT fk_work_center_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_work_center_parent_id FOREIGN KEY (parent_id) REFERENCES work_center(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_work_center_parent ON work_center (tenant_id, site_id, parent_id);
-SELECT enable_tenant_rls('work_center');
 
 -- ===== 설비 =====
 CREATE TABLE equipment (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL REFERENCES site(id),
-    work_center_id      uuid        NOT NULL REFERENCES work_center(id),   -- 소속 라인 (type = LINE)
-    equipment_code      code_t      NOT NULL,               -- 설비 라벨 바코드 값
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    work_center_id      uuid NOT NULL,   -- 소속 라인 (type = LINE)
+    equipment_code      varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,               -- 설비 라벨 바코드 값
     equipment_name      varchar(200) NOT NULL,
-    equipment_type      varchar(20),                        -- 공통코드 EQUIPMENT_TYPE
+    equipment_type      varchar(20) CHARACTER SET ascii COLLATE ascii_bin,                        -- 공통코드 EQUIPMENT_TYPE
     maker               varchar(100),
-    model_no            varchar(100),
-    serial_no           varchar(100),
+    model_no            varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    serial_no           varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     install_date        date,
-    is_active           boolean     NOT NULL DEFAULT true,  -- ACTIVE / INACTIVE 는 is_active 로 표현
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
-    CONSTRAINT uq_equipment_code UNIQUE (tenant_id, site_id, equipment_code)
-);
-CREATE INDEX ix_equipment_wc ON equipment (tenant_id, work_center_id) WHERE is_active;
-SELECT enable_tenant_rls('equipment');
+    is_active           boolean NOT NULL DEFAULT true,  -- ACTIVE / INACTIVE 는 is_active 로 표현
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
+    CONSTRAINT uq_equipment_code UNIQUE (tenant_id, site_id, equipment_code),
+    CONSTRAINT fk_equipment_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_equipment_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_equipment_wc ON equipment (tenant_id, work_center_id);
 ```
 
 ### 14.2 창고·로케이션
@@ -967,44 +968,50 @@ SELECT enable_tenant_rls('equipment');
 ```sql
 CREATE TABLE warehouse (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL REFERENCES site(id),
-    warehouse_code      code_t      NOT NULL,
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    warehouse_code      varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     warehouse_name      varchar(200) NOT NULL,
-    warehouse_type      varchar(20) NOT NULL,
-    is_active           boolean     NOT NULL DEFAULT true,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    warehouse_type      varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    is_active           boolean NOT NULL DEFAULT true,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_warehouse_code UNIQUE (tenant_id, site_id, warehouse_code),
     CONSTRAINT ck_warehouse_type CHECK (warehouse_type IN
-        ('RAW','WIP','FG','DEFECT','QUARANTINE','SUPPLIER_RETURN'))
-);
-SELECT enable_tenant_rls('warehouse');
+        ('RAW','WIP','FG','DEFECT','QUARANTINE','SUPPLIER_RETURN')),
+    CONSTRAINT fk_warehouse_site_id FOREIGN KEY (site_id) REFERENCES site(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE location (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL REFERENCES site(id),        -- warehouse.site_id 복사 (스캔 조회용)
-    warehouse_id        uuid        NOT NULL REFERENCES warehouse(id),
-    location_code       code_t      NOT NULL,               -- 로케이션 라벨 바코드 값 (사이트 내 유일)
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,        -- warehouse.site_id 복사 (스캔 조회용)
+    warehouse_id        uuid NOT NULL,
+    location_code       varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,               -- 로케이션 라벨 바코드 값 (사이트 내 유일)
     location_name       varchar(200),
-    is_line_side        boolean     NOT NULL DEFAULT false, -- 라인 사이드(현장) 로케이션
-    work_center_id      uuid        REFERENCES work_center(id),          -- 라인 사이드면 해당 라인
-    is_default          boolean     NOT NULL DEFAULT false, -- 창고 기본 로케이션 (창고 생성 시 자동)
-    is_active           boolean     NOT NULL DEFAULT true,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    is_line_side        boolean NOT NULL DEFAULT false, -- 라인 사이드(현장) 로케이션
+    work_center_id      uuid,          -- 라인 사이드면 해당 라인
+    is_default          boolean NOT NULL DEFAULT false, -- 창고 기본 로케이션 (창고 생성 시 자동)
+    is_active           boolean NOT NULL DEFAULT true,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_location_code UNIQUE (tenant_id, site_id, location_code),
-    CONSTRAINT ck_location_line_side CHECK (NOT is_line_side OR work_center_id IS NOT NULL)
-);
+    CONSTRAINT ck_location_line_side CHECK (NOT is_line_side OR work_center_id IS NOT NULL),
+    CONSTRAINT fk_location_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_location_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse(id),
+    CONSTRAINT fk_location_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_location_wh ON location (tenant_id, warehouse_id);
-CREATE UNIQUE INDEX uq_location_wh_default ON location (warehouse_id) WHERE is_default;
-CREATE UNIQUE INDEX uq_location_line_side ON location (work_center_id) WHERE is_line_side AND is_active;  -- BR-MD-15
-SELECT enable_tenant_rls('location');
+ALTER TABLE location
+    ADD COLUMN uk_location_wh_default varchar(37) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(is_default, warehouse_id, NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_location_wh_default (uk_location_wh_default);
+ALTER TABLE location
+    ADD COLUMN uk_location_line_side varchar(37) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(is_line_side AND is_active, work_center_id, NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_location_line_side (uk_location_line_side);  -- BR-MD-15
 ```
 
 ### 14.3 근무조·작업자·거래처·불량 코드
@@ -1012,92 +1019,98 @@ SELECT enable_tenant_rls('location');
 ```sql
 CREATE TABLE shift (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL REFERENCES site(id),
-    shift_code          code_t      NOT NULL,
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    shift_code          varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     shift_name          varchar(100) NOT NULL,
     start_time          time        NOT NULL,               -- 사이트 현지 시각
     end_time            time        NOT NULL,
-    crosses_midnight    boolean     NOT NULL,               -- end_time <= start_time 이면 true. 업무 일자 = 시작일
-    break_minutes       integer     NOT NULL DEFAULT 0,     -- 2차 OEE 계획 시간용
-    sort_order          integer     NOT NULL DEFAULT 0,
-    is_active           boolean     NOT NULL DEFAULT true,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    crosses_midnight    boolean NOT NULL,               -- end_time <= start_time 이면 true. 업무 일자 = 시작일
+    break_minutes       int NOT NULL DEFAULT 0,     -- 2차 OEE 계획 시간용
+    sort_order          int NOT NULL DEFAULT 0,
+    is_active           boolean NOT NULL DEFAULT true,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_shift_code UNIQUE (tenant_id, site_id, shift_code),
     CONSTRAINT ck_shift_midnight CHECK (crosses_midnight = (end_time <= start_time)),
-    CONSTRAINT ck_shift_break CHECK (break_minutes >= 0)
-);
-SELECT enable_tenant_rls('shift');
+    CONSTRAINT ck_shift_break CHECK (break_minutes >= 0),
+    CONSTRAINT fk_shift_site_id FOREIGN KEY (site_id) REFERENCES site(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE worker (
     id                     uuid        PRIMARY KEY,
-    tenant_id              uuid        NOT NULL,
-    site_id                uuid        NOT NULL REFERENCES site(id),     -- 소속 공장
-    worker_code            code_t      NOT NULL,
+    tenant_id              uuid NOT NULL,
+    site_id                uuid NOT NULL,     -- 소속 공장
+    worker_code            varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     worker_name            varchar(100) NOT NULL,
-    badge_no               varchar(50) NOT NULL,            -- 사원증 바코드 값
-    user_id                uuid        REFERENCES app_user(id),          -- 로그인 계정 (선택)
-    default_lang           varchar(10),                     -- ko, en, vi ... NULL = 사이트 기본 언어
-    default_work_center_id uuid        REFERENCES work_center(id),
-    default_shift_id       uuid        REFERENCES shift(id),
-    is_active              boolean     NOT NULL DEFAULT true,
-    ext                    jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    badge_no               varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,            -- 사원증 바코드 값
+    user_id                uuid,          -- 로그인 계정 (선택)
+    default_lang           varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                     -- ko, en, vi ... NULL = 사이트 기본 언어
+    default_work_center_id uuid,
+    default_shift_id       uuid,
+    is_active              boolean NOT NULL DEFAULT true,
+    ext                    json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_worker_code  UNIQUE (tenant_id, worker_code),
-    CONSTRAINT uq_worker_badge UNIQUE (tenant_id, badge_no)
-);
-CREATE UNIQUE INDEX uq_worker_user ON worker (tenant_id, user_id) WHERE user_id IS NOT NULL;
-SELECT enable_tenant_rls('worker');
+    CONSTRAINT uq_worker_badge UNIQUE (tenant_id, badge_no),
+    CONSTRAINT fk_worker_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_worker_user_id FOREIGN KEY (user_id) REFERENCES app_user(id),
+    CONSTRAINT fk_worker_default_work_center_id FOREIGN KEY (default_work_center_id) REFERENCES work_center(id),
+    CONSTRAINT fk_worker_default_shift_id FOREIGN KEY (default_shift_id) REFERENCES shift(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE worker
+    ADD COLUMN uk_worker_user varchar(74) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(user_id IS NOT NULL, CONCAT_WS('|', tenant_id, user_id), NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_worker_user (uk_worker_user);
 
 CREATE TABLE partner (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    partner_code        code_t      NOT NULL,
+    tenant_id           uuid NOT NULL,
+    partner_code        varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     partner_name        varchar(200) NOT NULL,
-    partner_type        varchar(10) NOT NULL,               -- SUPPLIER / CUSTOMER / BOTH
-    erp_code            varchar(50),
-    biz_reg_no          varchar(30),
-    country_code        varchar(2),
+    partner_type        varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- SUPPLIER / CUSTOMER / BOTH
+    erp_code            varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    biz_reg_no          varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    country_code        varchar(2) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     contact_name        varchar(100),
     phone               varchar(50),
     email               varchar(200),
-    source              varchar(10) NOT NULL DEFAULT 'MANUAL',
-    is_active           boolean     NOT NULL DEFAULT true,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    source              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
+    is_active           boolean NOT NULL DEFAULT true,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_partner_code UNIQUE (tenant_id, partner_code),
     CONSTRAINT ck_partner_type CHECK (partner_type IN ('SUPPLIER','CUSTOMER','BOTH')),
     CONSTRAINT ck_partner_source CHECK (source IN ('MANUAL','EXCEL','ERP'))
-);
-CREATE UNIQUE INDEX uq_partner_erp ON partner (tenant_id, erp_code) WHERE erp_code IS NOT NULL;
-SELECT enable_tenant_rls('partner');
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE partner
+    ADD COLUMN uk_partner_erp varchar(74) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(erp_code IS NOT NULL, CONCAT_WS('|', tenant_id, erp_code), NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_partner_erp (uk_partner_erp);
 
 CREATE TABLE defect_code (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    defect_code         code_t      NOT NULL,
+    tenant_id           uuid NOT NULL,
+    defect_code         varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     defect_name         varchar(200) NOT NULL,
-    defect_category     varchar(20),                        -- 공통코드 DEFECT_CATEGORY
-    severity            varchar(10),                        -- MINOR / MAJOR / CRITICAL
-    operation_id        uuid        REFERENCES operation(id),            -- NULL = 모든 공정
-    sort_order          integer     NOT NULL DEFAULT 0,
-    is_active           boolean     NOT NULL DEFAULT true,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    defect_category     varchar(20) CHARACTER SET ascii COLLATE ascii_bin,                        -- 공통코드 DEFECT_CATEGORY
+    severity            varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                        -- MINOR / MAJOR / CRITICAL
+    operation_id        uuid,            -- NULL = 모든 공정
+    sort_order          int NOT NULL DEFAULT 0,
+    is_active           boolean NOT NULL DEFAULT true,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_defect_code UNIQUE (tenant_id, defect_code),
-    CONSTRAINT ck_defect_severity CHECK (severity IS NULL OR severity IN ('MINOR','MAJOR','CRITICAL'))
-);
+    CONSTRAINT ck_defect_severity CHECK (severity IS NULL OR severity IN ('MINOR','MAJOR','CRITICAL')),
+    CONSTRAINT fk_defect_code_operation_id FOREIGN KEY (operation_id) REFERENCES operation(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_defect_code_op ON defect_code (tenant_id, operation_id);
-SELECT enable_tenant_rls('defect_code');
 ```
 
 ### 14.4 품목
@@ -1105,27 +1118,27 @@ SELECT enable_tenant_rls('defect_code');
 ```sql
 CREATE TABLE item (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    item_code           code_t      NOT NULL,
+    tenant_id           uuid NOT NULL,
+    item_code           varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     item_name           varchar(200) NOT NULL,              -- 기본 언어. 번역은 i18n_text(entity_type='ITEM')
-    item_type           varchar(20) NOT NULL,               -- 공통코드 ITEM_TYPE: RM / SF / FG + 고객사 추가
-    item_class          varchar(2)  NOT NULL,               -- LOT·재고 분류 RM / SF / FG (lot.lot_class 의 원천)
+    item_type           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- 공통코드 ITEM_TYPE: RM / SF / FG + 고객사 추가
+    item_class          varchar(2) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- LOT·재고 분류 RM / SF / FG (lot.lot_class 의 원천)
     spec                varchar(200),
-    base_uom_id         uuid        NOT NULL,               -- ref: uom(id)
+    base_uom_id         uuid NOT NULL,               -- ref: uom(id)
     secondary_uom_id    uuid,                               -- ref: uom(id)
-    catch_weight        boolean     NOT NULL DEFAULT false,
-    cw_expected_factor  factor_t,                           -- 1 기준 단위당 보조 단위 기대값
-    cw_tolerance_pct    rate_t,                             -- 3.0000 = ±3%
-    lot_controlled      boolean     NOT NULL DEFAULT true,  -- false 면 품목·사이트별 기본 LOT 사용
-    shelf_life_days     integer,
-    customer_part_no    varchar(50),
-    drawing_no          varchar(50),
-    source              varchar(10) NOT NULL DEFAULT 'MANUAL',
-    is_active           boolean     NOT NULL DEFAULT true,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    catch_weight        boolean NOT NULL DEFAULT false,
+    cw_expected_factor  decimal(38,18) CHECK (cw_expected_factor > 0),                           -- 1 기준 단위당 보조 단위 기대값
+    cw_tolerance_pct    decimal(7,4),                             -- 3.0000 = ±3%
+    lot_controlled      boolean NOT NULL DEFAULT true,  -- false 면 품목·사이트별 기본 LOT 사용
+    shelf_life_days     int,
+    customer_part_no    varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    drawing_no          varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    source              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
+    is_active           boolean NOT NULL DEFAULT true,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_item_code UNIQUE (tenant_id, item_code),
     CONSTRAINT ck_item_class CHECK (item_class IN ('RM','SF','FG')),
     CONSTRAINT ck_item_std_type CHECK (item_type NOT IN ('RM','SF','FG') OR item_type = item_class),
@@ -1134,10 +1147,9 @@ CREATE TABLE item (
     CONSTRAINT ck_item_cw_pct CHECK (cw_tolerance_pct IS NULL OR cw_tolerance_pct >= 0),
     CONSTRAINT ck_item_shelf_life CHECK (shelf_life_days IS NULL OR shelf_life_days > 0),
     CONSTRAINT ck_item_source CHECK (source IN ('MANUAL','EXCEL','ERP'))
-);
-CREATE INDEX ix_item_type ON item (tenant_id, item_type) WHERE is_active;
-CREATE INDEX ix_item_customer_part ON item (tenant_id, customer_part_no) WHERE customer_part_no IS NOT NULL;
-SELECT enable_tenant_rls('item');
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_item_type ON item (tenant_id, item_type);
+CREATE INDEX ix_item_customer_part ON item (tenant_id, customer_part_no);
 ```
 
 ### 14.5 BOM
@@ -1145,60 +1157,62 @@ SELECT enable_tenant_rls('item');
 ```sql
 CREATE TABLE bom_header (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    item_id             uuid        NOT NULL REFERENCES item(id),         -- 상위 품목
-    rev_no              integer     NOT NULL,                             -- 품목별 1, 2, 3 ...
-    status              varchar(10) NOT NULL DEFAULT 'DRAFT',
+    tenant_id           uuid NOT NULL,
+    item_id             uuid NOT NULL,         -- 상위 품목
+    rev_no              int NOT NULL,                             -- 품목별 1, 2, 3 ...
+    status              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'DRAFT',
     valid_from          date        NOT NULL,
     valid_to            date,                                             -- NULL = 무기한
-    base_qty            qty_t       NOT NULL DEFAULT 1,
-    base_uom_id         uuid        NOT NULL,                             -- ref: uom(id). 상위 품목 기준 단위
+    base_qty            decimal(18,6) NOT NULL DEFAULT 1,
+    base_uom_id         uuid NOT NULL,                             -- ref: uom(id). 상위 품목 기준 단위
     description         text,
     change_reason       text,
-    source              varchar(10) NOT NULL DEFAULT 'MANUAL',
-    copied_from_id      uuid        REFERENCES bom_header(id),
+    source              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
+    copied_from_id      uuid,
     approved_by         uuid,
-    approved_at         timestamptz,
+    approved_at         datetime(6),
     obsoleted_by        uuid,
-    obsoleted_at        timestamptz,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    obsoleted_at        datetime(6),
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_bom_rev UNIQUE (tenant_id, item_id, rev_no),
     CONSTRAINT ck_bom_status CHECK (status IN ('DRAFT','APPROVED','OBSOLETE')),
     CONSTRAINT ck_bom_valid CHECK (valid_to IS NULL OR valid_to >= valid_from),
     CONSTRAINT ck_bom_base_qty CHECK (base_qty > 0),
     CONSTRAINT ck_bom_approved CHECK (status = 'DRAFT' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
-    CONSTRAINT ck_bom_source CHECK (source IN ('MANUAL','EXCEL','ERP'))
-);
+    CONSTRAINT ck_bom_source CHECK (source IN ('MANUAL','EXCEL','ERP')),
+    CONSTRAINT fk_bom_header_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_bom_header_copied_from_id FOREIGN KEY (copied_from_id) REFERENCES bom_header(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_bom_item_status ON bom_header (tenant_id, item_id, status, valid_from);
-SELECT enable_tenant_rls('bom_header');
 
 CREATE TABLE bom_line (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    bom_id              uuid        NOT NULL REFERENCES bom_header(id),
-    line_no             integer     NOT NULL,               -- 10, 20, 30 ...
-    child_item_id       uuid        NOT NULL REFERENCES item(id),
-    qty_per             qty_t       NOT NULL,               -- base_qty 당 소요량 (uom_id 단위)
-    uom_id              uuid        NOT NULL,               -- ref: uom(id). 라인 소요량 단위
-    loss_rate           rate_t      NOT NULL DEFAULT 0,     -- 0.0300 = 3%
-    op_seq              integer,                            -- 투입 공정 (라우팅 op_seq). NULL = 첫 공정
-    consumption_method  varchar(10),                        -- NULL = item_site 설정 따름. SCAN / BACKFLUSH
+    tenant_id           uuid NOT NULL,
+    bom_id              uuid NOT NULL,
+    line_no             int NOT NULL,               -- 10, 20, 30 ...
+    child_item_id       uuid NOT NULL,
+    qty_per             decimal(18,6) NOT NULL,               -- base_qty 당 소요량 (uom_id 단위)
+    uom_id              uuid NOT NULL,               -- ref: uom(id). 라인 소요량 단위
+    loss_rate           decimal(7,4) NOT NULL DEFAULT 0,     -- 0.0300 = 3%
+    op_seq              int,                            -- 투입 공정 (라우팅 op_seq). NULL = 첫 공정
+    consumption_method  varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                        -- NULL = item_site 설정 따름. SCAN / BACKFLUSH
     memo                varchar(200),
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_bom_line_no UNIQUE (bom_id, line_no),
     CONSTRAINT ck_bom_line_qty CHECK (qty_per > 0),
     CONSTRAINT ck_bom_line_loss CHECK (loss_rate >= 0 AND loss_rate < 1),
     CONSTRAINT ck_bom_line_op_seq CHECK (op_seq IS NULL OR op_seq > 0),
-    CONSTRAINT ck_bom_line_method CHECK (consumption_method IS NULL OR consumption_method IN ('SCAN','BACKFLUSH'))
-);
+    CONSTRAINT ck_bom_line_method CHECK (consumption_method IS NULL OR consumption_method IN ('SCAN','BACKFLUSH')),
+    CONSTRAINT fk_bom_line_bom_id FOREIGN KEY (bom_id) REFERENCES bom_header(id),
+    CONSTRAINT fk_bom_line_child_item_id FOREIGN KEY (child_item_id) REFERENCES item(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_bom_line_child ON bom_line (tenant_id, child_item_id);   -- 역전개(where-used)·순환 검사
-SELECT enable_tenant_rls('bom_line');
 ```
 
 ### 14.6 라우팅
@@ -1206,78 +1220,87 @@ SELECT enable_tenant_rls('bom_line');
 ```sql
 CREATE TABLE routing (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL REFERENCES site(id),
-    item_id             uuid        NOT NULL REFERENCES item(id),
-    rev_no              integer     NOT NULL,
-    status              varchar(10) NOT NULL DEFAULT 'DRAFT',
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    item_id             uuid NOT NULL,
+    rev_no              int NOT NULL,
+    status              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'DRAFT',
     valid_from          date        NOT NULL,
     valid_to            date,
     description         text,
     change_reason       text,
-    copied_from_id      uuid        REFERENCES routing(id),
+    copied_from_id      uuid,
     approved_by         uuid,
-    approved_at         timestamptz,
+    approved_at         datetime(6),
     obsoleted_by        uuid,
-    obsoleted_at        timestamptz,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    obsoleted_at        datetime(6),
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_routing_rev UNIQUE (tenant_id, site_id, item_id, rev_no),
     CONSTRAINT ck_routing_status CHECK (status IN ('DRAFT','APPROVED','OBSOLETE')),
     CONSTRAINT ck_routing_valid CHECK (valid_to IS NULL OR valid_to >= valid_from),
-    CONSTRAINT ck_routing_approved CHECK (status = 'DRAFT' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL))
-);
+    CONSTRAINT ck_routing_approved CHECK (status = 'DRAFT' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
+    CONSTRAINT fk_routing_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_routing_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_routing_copied_from_id FOREIGN KEY (copied_from_id) REFERENCES routing(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_routing_item_status ON routing (tenant_id, site_id, item_id, status, valid_from);
-SELECT enable_tenant_rls('routing');
 
 CREATE TABLE routing_operation (
     id                    uuid        PRIMARY KEY,
-    tenant_id             uuid        NOT NULL,
-    routing_id            uuid        NOT NULL REFERENCES routing(id),
-    op_seq                integer     NOT NULL,             -- 10, 20, 30 ...
-    operation_id          uuid        NOT NULL REFERENCES operation(id),
-    work_center_id        uuid        NOT NULL REFERENCES work_center(id),   -- type = LINE
-    lot_policy            varchar(10) NOT NULL DEFAULT 'KEEP',
-    allow_split           boolean     NOT NULL DEFAULT true,
-    allow_merge           boolean     NOT NULL DEFAULT false,
-    is_receipt_point      boolean     NOT NULL DEFAULT false, -- 1차: 마지막 공정만 true (BR-MD-11, 서버 자동)
-    qc_required           boolean     NOT NULL DEFAULT false, -- 공정검사 의뢰 자동 생성
+    tenant_id             uuid NOT NULL,
+    routing_id            uuid NOT NULL,
+    op_seq                int NOT NULL,             -- 10, 20, 30 ...
+    operation_id          uuid NOT NULL,
+    work_center_id        uuid NOT NULL,   -- type = LINE
+    lot_policy            varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'KEEP',
+    allow_split           boolean NOT NULL DEFAULT true,
+    allow_merge           boolean NOT NULL DEFAULT false,
+    is_receipt_point      boolean NOT NULL DEFAULT false, -- 1차: 마지막 공정만 true (BR-MD-11, 서버 자동)
+    qc_required           boolean NOT NULL DEFAULT false, -- 공정검사 의뢰 자동 생성
     op_uom_id             uuid,                             -- ref: uom(id). NULL = 품목 기준 단위
-    std_cycle_sec         numeric(12,3),                    -- 2차 OEE: op_uom 1단위당 표준 시간(초)
-    receipt_warehouse_id  uuid        REFERENCES warehouse(id),
-    receipt_location_id   uuid        REFERENCES location(id),
+    std_cycle_sec         decimal(12,3),                    -- 2차 OEE: op_uom 1단위당 표준 시간(초)
+    receipt_warehouse_id  uuid,
+    receipt_location_id   uuid,
     description           text,
-    ext                   jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    ext                   json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_routing_op_seq UNIQUE (routing_id, op_seq),
     CONSTRAINT ck_routing_op_seq CHECK (op_seq > 0),
     CONSTRAINT ck_routing_op_lot_policy CHECK (lot_policy IN ('KEEP','NEW_LOT')),
     CONSTRAINT ck_routing_op_cycle CHECK (std_cycle_sec IS NULL OR std_cycle_sec > 0),
-    CONSTRAINT ck_routing_op_receipt CHECK (receipt_location_id IS NULL OR receipt_warehouse_id IS NOT NULL)
-);
+    CONSTRAINT ck_routing_op_receipt CHECK (receipt_location_id IS NULL OR receipt_warehouse_id IS NOT NULL),
+    CONSTRAINT fk_routing_operation_routing_id FOREIGN KEY (routing_id) REFERENCES routing(id),
+    CONSTRAINT fk_routing_operation_operation_id FOREIGN KEY (operation_id) REFERENCES operation(id),
+    CONSTRAINT fk_routing_operation_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
+    CONSTRAINT fk_routing_operation_receipt_warehouse_id FOREIGN KEY (receipt_warehouse_id) REFERENCES warehouse(id),
+    CONSTRAINT fk_routing_operation_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_routing_op_operation ON routing_operation (tenant_id, operation_id);
 CREATE INDEX ix_routing_op_wc ON routing_operation (tenant_id, work_center_id);
-SELECT enable_tenant_rls('routing_operation');
 
 -- 라우팅 공정별 허용 설비 (v1.0 추가 테이블, MD 소유). 행이 없으면 라인의 모든 활성 설비 허용
 CREATE TABLE routing_op_equipment (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    routing_op_id       uuid        NOT NULL REFERENCES routing_operation(id) ON DELETE CASCADE,
-    equipment_id        uuid        NOT NULL REFERENCES equipment(id),
-    is_default          boolean     NOT NULL DEFAULT false,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
-    CONSTRAINT uq_routing_op_equipment UNIQUE (routing_op_id, equipment_id)
-);
-CREATE UNIQUE INDEX uq_routing_op_equipment_default ON routing_op_equipment (routing_op_id) WHERE is_default;
+    tenant_id           uuid NOT NULL,
+    routing_op_id       uuid NOT NULL,
+    equipment_id        uuid NOT NULL,
+    is_default          boolean NOT NULL DEFAULT false,
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
+    CONSTRAINT uq_routing_op_equipment UNIQUE (routing_op_id, equipment_id),
+    CONSTRAINT fk_routing_op_equipment_routing_op_id FOREIGN KEY (routing_op_id) REFERENCES routing_operation(id) ON DELETE CASCADE,
+    CONSTRAINT fk_routing_op_equipment_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE routing_op_equipment
+    ADD COLUMN uk_routing_op_equipment_default varchar(37) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(is_default, routing_op_id, NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_routing_op_equipment_default (uk_routing_op_equipment_default);
 CREATE INDEX ix_routing_op_equipment_eq ON routing_op_equipment (tenant_id, equipment_id);
-SELECT enable_tenant_rls('routing_op_equipment');
 ```
 
 ### 14.7 품목-사이트 설정
@@ -1286,45 +1309,50 @@ SELECT enable_tenant_rls('routing_op_equipment');
 -- 정책 컬럼이 NULL 이면 "상속": 설정 md.default_* (SITE > TENANT > SYSTEM) 값을 쓴다 (§4.4, BR-MD-04)
 CREATE TABLE item_site (
     id                    uuid        PRIMARY KEY,
-    tenant_id             uuid        NOT NULL,
-    site_id               uuid        NOT NULL REFERENCES site(id),
-    item_id               uuid        NOT NULL REFERENCES item(id),
-    default_warehouse_id  uuid        REFERENCES warehouse(id),   -- 입고·생산입고 기본 창고
-    default_location_id   uuid        REFERENCES location(id),
-    lot_gen_rule          varchar(20),                -- PER_RECEIPT_LINE / PER_SUPPLIER_LOT / PER_PACKAGE / PER_WO / PER_QTY / PER_SHIFT / PER_DAY / MANUAL
-    lot_size              qty_t,                      -- PER_QTY 일 때 필수 (기준 단위)
+    tenant_id             uuid NOT NULL,
+    site_id               uuid NOT NULL,
+    item_id               uuid NOT NULL,
+    default_warehouse_id  uuid,   -- 입고·생산입고 기본 창고
+    default_location_id   uuid,
+    lot_gen_rule          varchar(20) CHARACTER SET ascii COLLATE ascii_bin,                -- PER_RECEIPT_LINE / PER_SUPPLIER_LOT / PER_PACKAGE / PER_WO / PER_QTY / PER_SHIFT / PER_DAY / MANUAL
+    lot_size              decimal(18,6),                      -- PER_QTY 일 때 필수 (기준 단위)
     qc_on_receipt         boolean,                    -- 수입검사 대상
     qc_on_final           boolean,                    -- 최종(생산입고) 검사 대상
     qc_on_shipping        boolean,                    -- 출하검사 대상 (2차 확장 지점)
     expiry_required       boolean,                    -- 입고 시 유효기간 필수
-    issue_rule            varchar(10),                -- FIFO / FEFO / NONE
-    issue_rule_enforce    varchar(10),                -- OFF / WARN / BLOCK
-    consumption_method    varchar(10),                -- SCAN / BACKFLUSH
-    defect_handling       varchar(15),                -- SPLIT_HOLD / RECORD_ONLY
-    over_production_rate  rate_t,                     -- 0.0500 = 5%
-    safety_stock          qty_t,                      -- 2차 (재고 알림)
-    default_routing_id    uuid        REFERENCES routing(id),
-    default_bom_id        uuid        REFERENCES bom_header(id),
-    is_active             boolean     NOT NULL DEFAULT true,
-    ext                   jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    issue_rule            varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                -- FIFO / FEFO / NONE
+    issue_rule_enforce    varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                -- OFF / WARN / BLOCK
+    consumption_method    varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                -- SCAN / BACKFLUSH
+    defect_handling       varchar(15) CHARACTER SET ascii COLLATE ascii_bin,                -- SPLIT_HOLD / RECORD_ONLY
+    over_production_rate  decimal(7,4),                     -- 0.0500 = 5%
+    safety_stock          decimal(18,6),                      -- 2차 (재고 알림)
+    default_routing_id    uuid,
+    default_bom_id        uuid,
+    is_active             boolean NOT NULL DEFAULT true,
+    ext                   json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_item_site UNIQUE (tenant_id, site_id, item_id),
     CONSTRAINT ck_item_site_lot_gen CHECK (lot_gen_rule IS NULL OR lot_gen_rule IN
         ('PER_RECEIPT_LINE','PER_SUPPLIER_LOT','PER_PACKAGE','PER_WO','PER_QTY','PER_SHIFT','PER_DAY','MANUAL')),
     CONSTRAINT ck_item_site_lot_size CHECK (lot_size IS NULL OR lot_size > 0),
-    CONSTRAINT ck_item_site_per_qty CHECK (lot_gen_rule IS DISTINCT FROM 'PER_QTY' OR lot_size IS NOT NULL),
+    CONSTRAINT ck_item_site_per_qty CHECK (NOT (lot_gen_rule <=> 'PER_QTY') OR lot_size IS NOT NULL),
     CONSTRAINT ck_item_site_issue CHECK (issue_rule IS NULL OR issue_rule IN ('FIFO','FEFO','NONE')),
     CONSTRAINT ck_item_site_enforce CHECK (issue_rule_enforce IS NULL OR issue_rule_enforce IN ('OFF','WARN','BLOCK')),
     CONSTRAINT ck_item_site_consume CHECK (consumption_method IS NULL OR consumption_method IN ('SCAN','BACKFLUSH')),
     CONSTRAINT ck_item_site_defect CHECK (defect_handling IS NULL OR defect_handling IN ('SPLIT_HOLD','RECORD_ONLY')),
     CONSTRAINT ck_item_site_over CHECK (over_production_rate IS NULL OR over_production_rate >= 0),
     CONSTRAINT ck_item_site_safety CHECK (safety_stock IS NULL OR safety_stock >= 0),
-    CONSTRAINT ck_item_site_loc CHECK (default_location_id IS NULL OR default_warehouse_id IS NOT NULL)
-);
+    CONSTRAINT ck_item_site_loc CHECK (default_location_id IS NULL OR default_warehouse_id IS NOT NULL),
+    CONSTRAINT fk_item_site_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_item_site_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_item_site_default_warehouse_id FOREIGN KEY (default_warehouse_id) REFERENCES warehouse(id),
+    CONSTRAINT fk_item_site_default_location_id FOREIGN KEY (default_location_id) REFERENCES location(id),
+    CONSTRAINT fk_item_site_default_routing_id FOREIGN KEY (default_routing_id) REFERENCES routing(id),
+    CONSTRAINT fk_item_site_default_bom_id FOREIGN KEY (default_bom_id) REFERENCES bom_header(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_item_site_item ON item_site (tenant_id, item_id);
-SELECT enable_tenant_rls('item_site');
 ```
 
 ### 14.8 검사기준
@@ -1332,29 +1360,30 @@ SELECT enable_tenant_rls('item_site');
 ```sql
 CREATE TABLE inspection_spec (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    item_id             uuid        NOT NULL REFERENCES item(id),
-    insp_type           varchar(20) NOT NULL,               -- 공통코드 INSP_TYPE: RECEIVING / IN_PROCESS / FINAL / SHIPPING + 고객사 추가
-    operation_id        uuid        REFERENCES operation(id),            -- IN_PROCESS 일 때 필수
-    rev_no              integer     NOT NULL,
-    status              varchar(10) NOT NULL DEFAULT 'DRAFT',
+    tenant_id           uuid NOT NULL,
+    item_id             uuid NOT NULL,
+    insp_type           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- 공통코드 INSP_TYPE: RECEIVING / IN_PROCESS / FINAL / SHIPPING + 고객사 추가
+    operation_id        uuid,            -- IN_PROCESS 일 때 필수
+    rev_no              int NOT NULL,
+    status              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'DRAFT',
     valid_from          date        NOT NULL,
     valid_to            date,
-    sample_method       varchar(10) NOT NULL DEFAULT 'FIXED', -- FULL 전수 / FIXED 고정 n개 / PERCENT 비율 (AQL 은 2차)
-    sample_size         integer,                            -- FIXED 일 때 시료 수
-    sample_pct          rate_t,                             -- PERCENT 일 때 0.1000 = 10%
+    sample_method       varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'FIXED', -- FULL 전수 / FIXED 고정 n개 / PERCENT 비율 (AQL 은 2차)
+    sample_size         int,                            -- FIXED 일 때 시료 수
+    sample_pct          decimal(7,4),                             -- PERCENT 일 때 0.1000 = 10%
     description         text,
     change_reason       text,
-    copied_from_id      uuid        REFERENCES inspection_spec(id),
+    copied_from_id      uuid,
     approved_by         uuid,
-    approved_at         timestamptz,
+    approved_at         datetime(6),
     obsoleted_by        uuid,
-    obsoleted_at        timestamptz,
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
-    CONSTRAINT uq_insp_spec_rev UNIQUE NULLS NOT DISTINCT (tenant_id, item_id, insp_type, operation_id, rev_no),
+    obsoleted_at        datetime(6),
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
+    uk_insp_spec_rev varchar(157) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', tenant_id, item_id, insp_type, IFNULL(CAST(operation_id AS CHAR),'~'), rev_no)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_insp_spec_rev UNIQUE (uk_insp_spec_rev),
     CONSTRAINT ck_insp_spec_status CHECK (status IN ('DRAFT','APPROVED','OBSOLETE')),
     CONSTRAINT ck_insp_spec_valid CHECK (valid_to IS NULL OR valid_to >= valid_from),
     CONSTRAINT ck_insp_spec_op CHECK (insp_type <> 'IN_PROCESS' OR operation_id IS NOT NULL),
@@ -1362,44 +1391,46 @@ CREATE TABLE inspection_spec (
         (sample_method = 'FULL') OR
         (sample_method = 'FIXED'   AND sample_size IS NOT NULL AND sample_size > 0) OR
         (sample_method = 'PERCENT' AND sample_pct IS NOT NULL AND sample_pct > 0 AND sample_pct <= 1)),
-    CONSTRAINT ck_insp_spec_approved CHECK (status = 'DRAFT' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL))
-);
+    CONSTRAINT ck_insp_spec_approved CHECK (status = 'DRAFT' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
+    CONSTRAINT fk_inspection_spec_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_inspection_spec_operation_id FOREIGN KEY (operation_id) REFERENCES operation(id),
+    CONSTRAINT fk_inspection_spec_copied_from_id FOREIGN KEY (copied_from_id) REFERENCES inspection_spec(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_insp_spec_lookup ON inspection_spec (tenant_id, item_id, insp_type, status);
-SELECT enable_tenant_rls('inspection_spec');
 
 CREATE TABLE inspection_spec_item (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    spec_id             uuid        NOT NULL REFERENCES inspection_spec(id),
-    seq                 integer     NOT NULL,
+    tenant_id           uuid NOT NULL,
+    spec_id             uuid NOT NULL,
+    seq                 int NOT NULL,
     check_name          varchar(200) NOT NULL,              -- 검사 항목 이름. 번역은 i18n_text(entity_type='INSP_SPEC_ITEM')
-    method              varchar(10) NOT NULL,               -- MEASURE 측정 / PASS_FAIL 합부 / COUNT 개수
-    target_value        numeric(18,6),
-    lsl                 numeric(18,6),                      -- 하한 규격
-    usl                 numeric(18,6),                      -- 상한 규격
+    method              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- MEASURE 측정 / PASS_FAIL 합부 / COUNT 개수
+    target_value        decimal(18,6),
+    lsl                 decimal(18,6),                      -- 하한 규격
+    usl                 decimal(18,6),                      -- 상한 규격
     uom_id              uuid,                               -- ref: uom(id). 측정 단위 (BR-UOM-12)
     decimals            smallint,
-    is_critical         boolean     NOT NULL DEFAULT false, -- 불합격 시 전체 불합격 제안
+    is_critical         boolean NOT NULL DEFAULT false, -- 불합격 시 전체 불합격 제안
     instrument          varchar(100),                       -- 측정기
-    sample_size         integer,                            -- 항목별 시료 수 (NULL = 헤더 따름)
+    sample_size         int,                            -- 항목별 시료 수 (NULL = 헤더 따름)
     memo                varchar(200),
-    ext                 jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    ext                 json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_insp_spec_item_seq UNIQUE (spec_id, seq),
     CONSTRAINT ck_insp_spec_item_method CHECK (method IN ('MEASURE','PASS_FAIL','COUNT')),
     CONSTRAINT ck_insp_spec_item_limits CHECK (lsl IS NULL OR usl IS NULL OR lsl <= usl),
     CONSTRAINT ck_insp_spec_item_measure CHECK (method <> 'MEASURE' OR lsl IS NOT NULL OR usl IS NOT NULL),
     CONSTRAINT ck_insp_spec_item_decimals CHECK (decimals IS NULL OR decimals BETWEEN 0 AND 6),
-    CONSTRAINT ck_insp_spec_item_sample CHECK (sample_size IS NULL OR sample_size > 0)
-);
-SELECT enable_tenant_rls('inspection_spec_item');
+    CONSTRAINT ck_insp_spec_item_sample CHECK (sample_size IS NULL OR sample_size > 0),
+    CONSTRAINT fk_inspection_spec_item_spec_id FOREIGN KEY (spec_id) REFERENCES inspection_spec(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
 ### 14.9 DDL 메모
 - 시드 데이터 없음. 공통코드(`ITEM_TYPE`, `INSP_TYPE`, `OP_CATEGORY`, `EQUIPMENT_TYPE`, `DEFECT_CATEGORY`)의 표준 값은 PLT 공통코드 시드에 포함하도록 요청한다(OI-MD-02).
-- 승인 버전 유효기간 겹침 금지(BR-MD-08)는 `btree_gist` 확장 없이 구현하기 위해 DB 제약 대신 애플리케이션(대상 행 `FOR UPDATE` 후 검사)으로 강제한다.
+- 승인 버전 유효기간 겹침 금지(BR-MD-08)는 DB 제약이 없으므로(MariaDB에는 기간 배타 제약이 없다) 애플리케이션(대상 행 `FOR UPDATE` 후 검사)으로 강제한다.
 - 다른 파트가 참조할 FK 대상: `item(id)`, `item_site(id)`, `bom_header(id)`, `bom_line(id)`, `routing(id)`, `routing_operation(id)`, `operation(id)`, `work_center(id)`, `equipment(id)`, `warehouse(id)`, `location(id)`, `worker(id)`, `shift(id)`, `defect_code(id)`, `partner(id)`, `inspection_spec(id)`, `inspection_spec_item(id)`.
 
 ---
@@ -1467,3 +1498,4 @@ SELECT enable_tenant_rls('inspection_spec_item');
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. SPEC-LOT-001·SPEC-UOM-001의 `item_site`·`routing_operation`·`item`·`bom` 확장 컬럼(ALTER)을 MD 소유 CREATE TABLE로 통합. `routing_op_equipment` 추가, `MasterDataValidator` SPI·`MasterDataChanged` 이벤트 정의 |
+| v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |

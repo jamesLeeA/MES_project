@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-IF |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-IF 연동·출력 처리흐름](../04_처리흐름/FLOW-IF_연동출력.md) |
@@ -520,218 +520,225 @@ REQUESTED → PRINTED / FAILED / CANCELLED (LOT 라벨의 `lot_label_print.statu
 -- ============ IF-F01~F04: 연동 작업 ============
 CREATE TABLE api_client (
     id            uuid         PRIMARY KEY,
-    tenant_id     uuid         NOT NULL,
-    client_code   code_t       NOT NULL,
+    tenant_id     uuid NOT NULL,
+    client_code   varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     client_name   varchar(100) NOT NULL,
-    key_hash      varchar(128) NOT NULL,
-    key_salt      varchar(64)  NOT NULL,
-    key_prefix    varchar(12)  NOT NULL,
-    prev_key_hash varchar(128),                   -- 교체 유예 기간 동안 이전 키
-    prev_key_salt varchar(64),
-    prev_key_until timestamptz,
-    scopes        text[]       NOT NULL DEFAULT '{}',
-    site_ids      uuid[]       NOT NULL DEFAULT '{}',
-    ip_allow_list text[]       NOT NULL DEFAULT '{}',
-    expires_at    timestamptz,
-    revoked_at    timestamptz,
-    last_used_at  timestamptz,
-    is_active     boolean      NOT NULL DEFAULT true,
-    ext           jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    key_hash      varchar(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    key_salt      varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    key_prefix    varchar(12) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    prev_key_hash varchar(128) CHARACTER SET ascii COLLATE ascii_bin,                   -- 교체 유예 기간 동안 이전 키
+    prev_key_salt varchar(64) CHARACTER SET ascii COLLATE ascii_bin,
+    prev_key_until datetime(6),
+    scopes        json NOT NULL DEFAULT '[]',
+    site_ids      json NOT NULL DEFAULT '[]',
+    ip_allow_list json NOT NULL DEFAULT '[]',
+    expires_at    datetime(6),
+    revoked_at    datetime(6),
+    last_used_at  datetime(6),
+    is_active     boolean NOT NULL DEFAULT true,
+    ext           json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_api_client_code UNIQUE (tenant_id, client_code)
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_api_client_prefix ON api_client (key_prefix);
-SELECT enable_tenant_rls('api_client');
 
 CREATE TABLE interface_job (
     id               uuid         PRIMARY KEY,
-    tenant_id        uuid         NOT NULL,
-    site_id          uuid         REFERENCES site(id),
-    job_type         varchar(20)  NOT NULL,
-    target           varchar(40)  NOT NULL,
-    direction        varchar(10)  NOT NULL,
-    status           varchar(20)  NOT NULL DEFAULT 'QUEUED',
-    mode             varchar(20),
-    dry_run          boolean      NOT NULL DEFAULT false,
-    total_count      integer      NOT NULL DEFAULT 0,
-    success_count    integer      NOT NULL DEFAULT 0,
-    failed_count     integer      NOT NULL DEFAULT 0,
-    warning_count    integer      NOT NULL DEFAULT 0,
+    tenant_id        uuid NOT NULL,
+    site_id          uuid,
+    job_type         varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    target           varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    direction        varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    status           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'QUEUED',
+    mode             varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
+    dry_run          boolean NOT NULL DEFAULT false,
+    total_count      int NOT NULL DEFAULT 0,
+    success_count    int NOT NULL DEFAULT 0,
+    failed_count     int NOT NULL DEFAULT 0,
+    warning_count    int NOT NULL DEFAULT 0,
     file_name        varchar(255),
-    file_ref         varchar(500),
-    file_hash        varchar(64),
-    result_file_ref  varchar(500),
-    source_system    varchar(50),
-    api_client_id    uuid         REFERENCES api_client(id),
-    options          jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    retry_of_job_id  uuid         REFERENCES interface_job(id),
-    client_request_id varchar(64),
-    started_at       timestamptz,
-    finished_at      timestamptz,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    file_ref         varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    file_hash        varchar(64) CHARACTER SET ascii COLLATE ascii_bin,
+    result_file_ref  varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    source_system    varchar(50) CHARACTER SET ascii COLLATE ascii_bin,
+    api_client_id    uuid,
+    options          json NOT NULL DEFAULT '{}',
+    retry_of_job_id  uuid,
+    client_request_id varchar(64) CHARACTER SET ascii COLLATE ascii_bin,
+    started_at       datetime(6),
+    finished_at      datetime(6),
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT ck_if_job_type CHECK (job_type IN ('EXCEL_IMPORT','EXCEL_EXPORT','ERP_INBOUND','ERP_OUTBOUND')),
     CONSTRAINT ck_if_job_dir CHECK (direction IN ('IN','OUT')),
     CONSTRAINT ck_if_job_status CHECK (status IN ('QUEUED','RUNNING','SUCCESS','PARTIAL','FAILED')),
     CONSTRAINT ck_if_job_mode CHECK (mode IS NULL OR mode IN ('INSERT_ONLY','UPSERT')),
-    CONSTRAINT ck_if_job_counts CHECK (total_count >= 0 AND success_count >= 0 AND failed_count >= 0 AND warning_count >= 0)
-);
+    CONSTRAINT ck_if_job_counts CHECK (total_count >= 0 AND success_count >= 0 AND failed_count >= 0 AND warning_count >= 0),
+    CONSTRAINT fk_interface_job_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_interface_job_api_client_id FOREIGN KEY (api_client_id) REFERENCES api_client(id),
+    CONSTRAINT fk_interface_job_retry_of_job_id FOREIGN KEY (retry_of_job_id) REFERENCES interface_job(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_if_job_list ON interface_job (tenant_id, job_type, status, created_at DESC);
-CREATE INDEX ix_if_job_hash ON interface_job (tenant_id, target, file_hash) WHERE file_hash IS NOT NULL;
-SELECT enable_tenant_rls('interface_job');
+CREATE INDEX ix_if_job_hash ON interface_job (tenant_id, target, file_hash);
 
 CREATE TABLE interface_job_error (
     id          uuid         PRIMARY KEY,
-    tenant_id   uuid         NOT NULL,
-    job_id      uuid         NOT NULL REFERENCES interface_job(id),
-    row_no      integer      NOT NULL,
+    tenant_id   uuid NOT NULL,
+    job_id      uuid NOT NULL,
+    row_no      int NOT NULL,
     sheet       varchar(100),
-    field       varchar(100),
-    error_code  varchar(20)  NOT NULL,
+    field       varchar(100) CHARACTER SET ascii COLLATE ascii_bin,
+    error_code  varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     message     text,
-    raw_data    jsonb,
-    message_key varchar(100),                     -- 수신 메시지 키 (ERP 수신)
-    is_warning  boolean      NOT NULL DEFAULT false,
-    created_at  timestamptz  NOT NULL DEFAULT now()
-);
+    raw_data    json,
+    message_key varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                     -- 수신 메시지 키 (ERP 수신)
+    is_warning  boolean NOT NULL DEFAULT false,
+    created_at  datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    CONSTRAINT fk_interface_job_error_job_id FOREIGN KEY (job_id) REFERENCES interface_job(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_if_job_error_job ON interface_job_error (job_id, row_no);
-CREATE INDEX ix_if_job_error_msgkey ON interface_job_error (tenant_id, message_key) WHERE message_key IS NOT NULL;
-SELECT enable_tenant_rls('interface_job_error');
+CREATE INDEX ix_if_job_error_msgkey ON interface_job_error (tenant_id, message_key);
 
 -- 수신 메시지 처리 기록 (ERP 수신 멱등성, BR-IF-05)
 CREATE TABLE erp_inbound_message (
     id             uuid         PRIMARY KEY,
-    tenant_id      uuid         NOT NULL,
-    source_system  varchar(50)  NOT NULL,
-    entity         varchar(20)  NOT NULL,
-    message_key    varchar(100) NOT NULL,
-    job_id         uuid         REFERENCES interface_job(id),
-    result         varchar(10)  NOT NULL,
-    response       jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    processed_at   timestamptz  NOT NULL DEFAULT now(),
+    tenant_id      uuid NOT NULL,
+    source_system  varchar(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    entity         varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    message_key    varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    job_id         uuid,
+    result         varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    response       json NOT NULL DEFAULT '{}',
+    processed_at   datetime(6) NOT NULL DEFAULT current_timestamp(6),
     CONSTRAINT uq_erp_inbound UNIQUE (tenant_id, source_system, entity, message_key),
-    CONSTRAINT ck_erp_inbound_result CHECK (result IN ('OK','ERROR'))
-);
-SELECT enable_tenant_rls('erp_inbound_message');
+    CONSTRAINT ck_erp_inbound_result CHECK (result IN ('OK','ERROR')),
+    CONSTRAINT fk_erp_inbound_message_job_id FOREIGN KEY (job_id) REFERENCES interface_job(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE erp_outbound (
     id               uuid         PRIMARY KEY,
-    tenant_id        uuid         NOT NULL,
-    site_id          uuid         REFERENCES site(id),
-    message_key      varchar(100) NOT NULL,
-    event_id         uuid         NOT NULL REFERENCES outbox_event(id),
-    event_type       varchar(60)  NOT NULL,
-    target           varchar(30)  NOT NULL,
-    aggregate_id     uuid         NOT NULL,           -- 순서 보장 키 (작업지시·LOT·입고 등)
-    occurred_at      timestamptz  NOT NULL,
-    adapter          varchar(50)  NOT NULL,
-    payload          jsonb        NOT NULL,
-    status           varchar(20)  NOT NULL DEFAULT 'PENDING',
-    attempts         integer      NOT NULL DEFAULT 0,
-    next_attempt_at  timestamptz  NOT NULL DEFAULT now(),
-    last_error_code  varchar(20),
+    tenant_id        uuid NOT NULL,
+    site_id          uuid,
+    message_key      varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    event_id         uuid NOT NULL,
+    event_type       varchar(60) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    target           varchar(30) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    aggregate_id     uuid NOT NULL,           -- 순서 보장 키 (작업지시·LOT·입고 등)
+    occurred_at      datetime(6) NOT NULL,
+    adapter          varchar(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    payload          json NOT NULL,
+    status           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'PENDING',
+    attempts         int NOT NULL DEFAULT 0,
+    next_attempt_at  datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    last_error_code  varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     last_error       text,
-    sent_at          timestamptz,
-    erp_response     jsonb,
-    created_at       timestamptz  NOT NULL DEFAULT now(),
-    updated_at       timestamptz  NOT NULL DEFAULT now(),
+    sent_at          datetime(6),
+    erp_response     json,
+    created_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
     CONSTRAINT uq_erp_outbound_event UNIQUE (event_id, target),
     CONSTRAINT uq_erp_outbound_key UNIQUE (tenant_id, message_key),
     CONSTRAINT ck_erp_outbound_status CHECK (status IN ('PENDING','SENT','FAILED','SKIPPED')),
-    CONSTRAINT ck_erp_outbound_target CHECK (target IN ('RECEIPT','CONSUMPTION','PRODUCTION_REPORT','PRODUCTION_RECEIPT','PRODUCTION_REVERSAL','ADJUSTMENT','SHIPMENT','WORK_ORDER_STATUS'))
-);
-CREATE INDEX ix_erp_outbound_pending ON erp_outbound (next_attempt_at, occurred_at) WHERE status = 'PENDING';
+    CONSTRAINT ck_erp_outbound_target CHECK (target IN ('RECEIPT','CONSUMPTION','PRODUCTION_REPORT','PRODUCTION_RECEIPT','PRODUCTION_REVERSAL','ADJUSTMENT','SHIPMENT','WORK_ORDER_STATUS')),
+    CONSTRAINT fk_erp_outbound_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_erp_outbound_event_id FOREIGN KEY (event_id) REFERENCES outbox_event(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_erp_outbound_pending ON erp_outbound (next_attempt_at, occurred_at);
 CREATE INDEX ix_erp_outbound_agg ON erp_outbound (tenant_id, aggregate_id, occurred_at);
-SELECT enable_tenant_rls('erp_outbound');
 
 -- ============ IF-F05: 라벨·출력 ============
 CREATE TABLE printer (
     id               uuid         PRIMARY KEY,
-    tenant_id        uuid         NOT NULL,
-    site_id          uuid         NOT NULL REFERENCES site(id),
-    printer_code     code_t       NOT NULL,
+    tenant_id        uuid NOT NULL,
+    site_id          uuid NOT NULL,
+    printer_code     varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     printer_name     varchar(100) NOT NULL,
-    printer_type     varchar(10)  NOT NULL,
-    connection_type  varchar(10)  NOT NULL,
+    printer_type     varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    connection_type  varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     host             varchar(200),
-    port             integer,
-    dpi              integer      NOT NULL DEFAULT 203,
+    port             int,
+    dpi              int NOT NULL DEFAULT 203,
     location_note    varchar(200),
-    is_default       boolean      NOT NULL DEFAULT false,
-    is_active        boolean      NOT NULL DEFAULT true,
-    ext              jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    is_default       boolean NOT NULL DEFAULT false,
+    is_active        boolean NOT NULL DEFAULT true,
+    ext              json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_printer_code UNIQUE (tenant_id, site_id, printer_code),
     CONSTRAINT ck_printer_type CHECK (printer_type IN ('ZPL','PDF')),
     CONSTRAINT ck_printer_conn CHECK (connection_type IN ('TCP','PDF_SERVER','LOCAL')),
     CONSTRAINT ck_printer_port CHECK (port IS NULL OR port BETWEEN 1 AND 65535),
-    CONSTRAINT ck_printer_dpi CHECK (dpi IN (203, 300, 600))
-);
-CREATE UNIQUE INDEX uq_printer_default ON printer (tenant_id, site_id) WHERE is_default AND is_active;
-SELECT enable_tenant_rls('printer');
+    CONSTRAINT ck_printer_dpi CHECK (dpi IN (203, 300, 600)),
+    CONSTRAINT fk_printer_site_id FOREIGN KEY (site_id) REFERENCES site(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE printer
+    ADD COLUMN uk_printer_default varchar(74) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(is_default AND is_active, CONCAT_WS('|', tenant_id, site_id), NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_printer_default (uk_printer_default);
 
 CREATE TABLE label_template (
     id              uuid         PRIMARY KEY,
-    tenant_id       uuid         NOT NULL,
-    template_code   code_t       NOT NULL,
+    tenant_id       uuid NOT NULL,
+    template_code   varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     template_name   varchar(100) NOT NULL,
-    target          varchar(20)  NOT NULL,
-    format          varchar(5)   NOT NULL,
-    lang            varchar(10),                     -- NULL = 모든 언어
-    width_mm        numeric(6,1) NOT NULL,
-    height_mm       numeric(6,1) NOT NULL,
-    barcode_symbology varchar(12),
+    target          varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    format          varchar(5) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    lang            varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                     -- NULL = 모든 언어
+    width_mm        decimal(6,1) NOT NULL,
+    height_mm       decimal(6,1) NOT NULL,
+    barcode_symbology varchar(12) CHARACTER SET ascii COLLATE ascii_bin,
     body            text         NOT NULL,
-    default_printer_id uuid      REFERENCES printer(id),
-    is_default      boolean      NOT NULL DEFAULT false,
-    is_active       boolean      NOT NULL DEFAULT true,
-    ext             jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    default_printer_id uuid,
+    is_default      boolean NOT NULL DEFAULT false,
+    is_active       boolean NOT NULL DEFAULT true,
+    ext             json NOT NULL DEFAULT '{}',
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT uq_label_template_code UNIQUE (tenant_id, template_code),
     CONSTRAINT ck_label_template_target CHECK (target IN ('LOT_RM','LOT_SF','LOT_FG','RUN_CARD','EQUIPMENT','LOCATION','WORKER_BADGE','WORK_ORDER','BOX')),
     CONSTRAINT ck_label_template_format CHECK (format IN ('ZPL','PDF')),
     CONSTRAINT ck_label_template_size CHECK (width_mm > 0 AND height_mm > 0),
-    CONSTRAINT ck_label_template_symb CHECK (barcode_symbology IS NULL OR barcode_symbology IN ('QR','CODE128','DATAMATRIX'))
-);
-CREATE UNIQUE INDEX uq_label_template_default ON label_template (tenant_id, target, COALESCE(lang, '*'))
-    WHERE is_default AND is_active;
-SELECT enable_tenant_rls('label_template');
+    CONSTRAINT ck_label_template_symb CHECK (barcode_symbology IS NULL OR barcode_symbology IN ('QR','CODE128','DATAMATRIX')),
+    CONSTRAINT fk_label_template_default_printer_id FOREIGN KEY (default_printer_id) REFERENCES printer(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE label_template
+    ADD COLUMN uk_label_template_default varchar(111) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(is_default AND is_active, CONCAT_WS('|', tenant_id, target, COALESCE(lang, '*')), NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_label_template_default (uk_label_template_default);
 
 CREATE TABLE print_job (
     id              uuid         PRIMARY KEY,
-    tenant_id       uuid         NOT NULL,
-    site_id         uuid         NOT NULL REFERENCES site(id),
-    ref_type        varchar(20)  NOT NULL,
-    ref_id          uuid         NOT NULL,
-    ref_no          varchar(50),
-    template_id     uuid         REFERENCES label_template(id),
-    printer_id      uuid         REFERENCES printer(id),
-    lang            varchar(10)  NOT NULL,
-    copies          integer      NOT NULL DEFAULT 1,
-    status          varchar(20)  NOT NULL DEFAULT 'REQUESTED',
-    attempts        integer      NOT NULL DEFAULT 0,
-    error_code      varchar(20),
+    tenant_id       uuid NOT NULL,
+    site_id         uuid NOT NULL,
+    ref_type        varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    ref_id          uuid NOT NULL,
+    ref_no          varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    template_id     uuid,
+    printer_id      uuid,
+    lang            varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    copies          int NOT NULL DEFAULT 1,
+    status          varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'REQUESTED',
+    attempts        int NOT NULL DEFAULT 0,
+    error_code      varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     error_message   text,
-    printed_at      timestamptz,
-    client_request_id varchar(64),
-    created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
-    version    integer     NOT NULL DEFAULT 0,
+    printed_at      datetime(6),
+    client_request_id varchar(64) CHARACTER SET ascii COLLATE ascii_bin,
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
     CONSTRAINT ck_print_job_ref CHECK (ref_type IN ('EQUIPMENT','LOCATION','WORKER_BADGE','WORK_ORDER','BOX')),
     CONSTRAINT ck_print_job_copies CHECK (copies BETWEEN 1 AND 99),
     CONSTRAINT ck_print_job_status CHECK (status IN ('REQUESTED','PRINTED','FAILED','CANCELLED')),
-    CONSTRAINT ck_print_job_printed CHECK (status <> 'PRINTED' OR printed_at IS NOT NULL)
-);
+    CONSTRAINT ck_print_job_printed CHECK (status <> 'PRINTED' OR printed_at IS NOT NULL),
+    CONSTRAINT fk_print_job_site_id FOREIGN KEY (site_id) REFERENCES site(id),
+    CONSTRAINT fk_print_job_template_id FOREIGN KEY (template_id) REFERENCES label_template(id),
+    CONSTRAINT fk_print_job_printer_id FOREIGN KEY (printer_id) REFERENCES printer(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_print_job_ref ON print_job (tenant_id, ref_type, ref_id, created_at DESC);
-CREATE INDEX ix_print_job_status ON print_job (tenant_id, status) WHERE status IN ('REQUESTED','FAILED');
-SELECT enable_tenant_rls('print_job');
+CREATE INDEX ix_print_job_status ON print_job (tenant_id, status);
 ```
 
 ---
@@ -761,7 +768,7 @@ SELECT enable_tenant_rls('print_job');
 | TS-IF-19 | API 키 발급 | 원문 1회 표시, DB에는 해시만, 이후 조회엔 앞 8자리 |
 | TS-IF-20 | 만료 키·scope 밖 API·허용 외 IP | IF-E021 / IF-E022 / IF-E023 |
 | TS-IF-21 | 키 교체 후 24시간 안에 이전 키 | 허용, 24시간 후 거부 |
-| TS-IF-22 | 다른 고객사 job 조회 | RLS로 0건 |
+| TS-IF-22 | 다른 고객사 job 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건 |
 | TS-IF-23 | 엑셀 다운로드 100,001행 | IF-E005 |
 | TS-IF-24 | 라벨 템플릿 변수 `{item_name}`, 언어 vi | 품목 번역(vi)이 있으면 그것, 없으면 기본 언어 |
 
@@ -786,3 +793,4 @@ SELECT enable_tenant_rls('print_job');
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. 엑셀 공통, ERP 수신·송신, 라벨·문서 출력, 외부 API 키 정의. 추가 테이블 `erp_outbound`, `erp_inbound_message`, `print_job` |
+| v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |

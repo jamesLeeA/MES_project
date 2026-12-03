@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-INV |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-INV 재고·출하 처리흐름](../04_처리흐름/FLOW-INV_재고출하.md) |
@@ -300,7 +300,7 @@ PostResult
 1. 검증 1~4 (잠금 없이)
 2. LOT 잠금: 관련 lot_id 를 오름차순 정렬해 FOR UPDATE                 (검증 5~9)
 3. 잔량 행 준비: 재고 키 정렬 순으로
-     INSERT INTO inventory_balance (... qty 0 ...) ON CONFLICT (tenant_id, site_id, location_id, lot_id, stock_status) DO NOTHING
+     INSERT IGNORE INTO inventory_balance (... qty 0 ...)   -- 재고 키(tenant_id, site_id, location_id, lot_id, stock_status) 유일 인덱스로 중복 무시
    후 해당 행들을 id 오름차순으로 SELECT ... FOR UPDATE
 4. 이중 단위 qty2 결정 (검증 10)
      - 입력이 있으면 그대로
@@ -525,7 +525,7 @@ PostResult
 | 권한 | 수동 실행 `INV_CHECK_RUN`, 결과 조회 `INV_VIEW` |
 | 입력 | site(생략 시 테넌트 전체), 검사 항목(기본 전체) |
 | 검증 | – |
-| 처리 | 테넌트마다 `app.tenant_id`를 설정하고 §6.13의 검사 C1~C8 실행(읽기 전용, `REPEATABLE READ` 스냅샷). 자동 수정하지 않는다. 불일치는 조정(INV-F04, 사유 SYSTEM_FIX) 또는 개발 조사로 처리 |
+| 처리 | 테넌트마다 요청 컨텍스트를 설정하고 §6.13의 검사 C1~C8 실행(읽기 전용, `REPEATABLE READ` 스냅샷: `START TRANSACTION WITH CONSISTENT SNAPSHOT`). 자동 수정하지 않는다. 불일치는 조정(INV-F04, 사유 SYSTEM_FIX) 또는 개발 조사로 처리 |
 | 출력 | 검사별 불일치 건수와 행 목록(JSON). 수동 실행은 API 응답, 배치는 실행 로그 |
 | 이벤트 | 없음 (결과 보관·알림은 OI-INV-05) |
 
@@ -801,7 +801,7 @@ WHERE s.status = 'CONFIRMED' AND sl.inventory_txn_id IS NULL;
 ```sql
 -- =====================================================================
 -- INV 재고·출하 (실행 순서: PLT → MD → UOM → LOT → INV → WO → ...)
--- 사용: PLT 도메인 qty_t, code_t / 함수 enable_tenant_rls
+-- 사용: PLT 공통 규칙(§14.1) — DECIMAL(18,6), 코드 컬럼 정렬 규칙
 -- 참조(FK): MD item, location, warehouse, partner / UOM uom / LOT lot
 -- 참조(FK 없음): WO material_request(_line), PRD wip_op_record, QC qc_disposition
 -- =====================================================================
@@ -809,30 +809,30 @@ WHERE s.status = 'CONFIRMED' AND sl.inventory_txn_id IS NULL;
 -- ===== 재고 트랜잭션 (불변) =====
 CREATE TABLE inventory_txn (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL,
-    txn_type            varchar(20) NOT NULL,     -- RCV/ISS/CON/PRD/MOV/SHP/ADJ/SCR/RTN/STS
-    txn_group_id        uuid        NOT NULL,     -- 한 업무 처리의 트랜잭션 묶음
-    txn_at              timestamptz NOT NULL DEFAULT now(),
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    txn_type            varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,     -- RCV/ISS/CON/PRD/MOV/SHP/ADJ/SCR/RTN/STS
+    txn_group_id        uuid NOT NULL,     -- 한 업무 처리의 트랜잭션 묶음
+    txn_at              datetime(6) NOT NULL DEFAULT current_timestamp(6),
     biz_date            date        NOT NULL,     -- 사이트 현지 업무 일자
-    item_id             uuid        NOT NULL REFERENCES item(id),
-    lot_id              uuid        NOT NULL REFERENCES lot(id),
-    warehouse_id        uuid        NOT NULL REFERENCES warehouse(id),
-    location_id         uuid        NOT NULL REFERENCES location(id),
-    stock_status        varchar(20) NOT NULL,
-    qty_delta           qty_t       NOT NULL,     -- 기준 단위, 부호 있음
-    qty2_delta          qty_t,                    -- 보조 단위 (이중 단위 품목)
-    input_uom_id        uuid        REFERENCES uom(id),
-    input_qty           qty_t,
-    ref_doc_type        varchar(20),              -- RECEIPT / MOVE / MAT_REQUEST / PROD_REPORT / SHIPMENT / ADJUSTMENT / LOT_STATUS / LOT_SPLIT / LOT_MERGE / MISC_ISSUE
+    item_id             uuid NOT NULL,
+    lot_id              uuid NOT NULL,
+    warehouse_id        uuid NOT NULL,
+    location_id         uuid NOT NULL,
+    stock_status        varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    qty_delta           decimal(18,6) NOT NULL,     -- 기준 단위, 부호 있음
+    qty2_delta          decimal(18,6),                    -- 보조 단위 (이중 단위 품목)
+    input_uom_id        uuid,
+    input_qty           decimal(18,6),
+    ref_doc_type        varchar(20) CHARACTER SET ascii COLLATE ascii_bin,              -- RECEIPT / MOVE / MAT_REQUEST / PROD_REPORT / SHIPMENT / ADJUSTMENT / LOT_STATUS / LOT_SPLIT / LOT_MERGE / MISC_ISSUE
     ref_doc_id          uuid,                     -- ref: 문서 id (material_request, wip_op_record 등 뒤 순서 파트는 FK 없음)
     ref_line_id         uuid,
-    reason_code         varchar(30),
+    reason_code         varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     memo                text,
-    reversal_of_txn_id  uuid        REFERENCES inventory_txn(id),
-    client_request_id   varchar(64),
-    created_at          timestamptz NOT NULL DEFAULT now(),
-    created_by          uuid        NOT NULL,
+    reversal_of_txn_id  uuid,
+    client_request_id   varchar(64) CHARACTER SET ascii COLLATE ascii_bin,
+    created_at          datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by          uuid NOT NULL,
     CONSTRAINT ck_inventory_txn_type CHECK (txn_type IN
         ('RCV','ISS','CON','PRD','MOV','SHP','ADJ','SCR','RTN','STS')),
     CONSTRAINT ck_inventory_txn_status CHECK (stock_status IN ('PENDING_QC','AVAILABLE','ON_HOLD')),
@@ -844,164 +844,178 @@ CREATE TABLE inventory_txn (
             ELSE true                                         -- MOV, STS, ADJ: ± (짝 검증은 서비스)
         END),
     CONSTRAINT ck_inventory_txn_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL)),
-    CONSTRAINT ck_inventory_txn_reversal_self CHECK (reversal_of_txn_id IS NULL OR reversal_of_txn_id <> id)
-);
-CREATE UNIQUE INDEX uq_inventory_txn_reversal ON inventory_txn (reversal_of_txn_id)
-    WHERE reversal_of_txn_id IS NOT NULL;                                  -- 역분개는 한 번만
-CREATE INDEX ix_inventory_txn_lot      ON inventory_txn (lot_id, txn_at);
-CREATE INDEX ix_inventory_txn_group    ON inventory_txn (txn_group_id);
-CREATE INDEX ix_inventory_txn_ref      ON inventory_txn (tenant_id, ref_doc_type, ref_doc_id, ref_line_id);
-CREATE INDEX ix_inventory_txn_item_at  ON inventory_txn (tenant_id, site_id, item_id, txn_at);
-CREATE INDEX ix_inventory_txn_key      ON inventory_txn (lot_id, location_id, stock_status);
+    CONSTRAINT ck_inventory_txn_reversal_self CHECK (reversal_of_txn_id IS NULL OR reversal_of_txn_id <> id),
+    CONSTRAINT fk_inventory_txn_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_inventory_txn_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_inventory_txn_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse(id),
+    CONSTRAINT fk_inventory_txn_location_id FOREIGN KEY (location_id) REFERENCES location(id),
+    CONSTRAINT fk_inventory_txn_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_inventory_txn_reversal_of_txn_id FOREIGN KEY (reversal_of_txn_id) REFERENCES inventory_txn(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE inventory_txn
+    ADD COLUMN uk_inventory_txn_reversal varchar(37) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(reversal_of_txn_id IS NOT NULL, reversal_of_txn_id, NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_inventory_txn_reversal (uk_inventory_txn_reversal);                                  -- 역분개는 한 번만
+CREATE INDEX ix_inventory_txn_lot ON inventory_txn (lot_id, txn_at);
+CREATE INDEX ix_inventory_txn_group ON inventory_txn (txn_group_id);
+CREATE INDEX ix_inventory_txn_ref ON inventory_txn (tenant_id, ref_doc_type, ref_doc_id, ref_line_id);
+CREATE INDEX ix_inventory_txn_item_at ON inventory_txn (tenant_id, site_id, item_id, txn_at);
+CREATE INDEX ix_inventory_txn_key ON inventory_txn (lot_id, location_id, stock_status);
 
 -- 불변 보장: UPDATE·DELETE 금지 (BR-INV-02)
-CREATE FUNCTION inventory_txn_immutable() RETURNS trigger
-LANGUAGE plpgsql AS $$
+DELIMITER //
+CREATE TRIGGER trg_inventory_txn_no_update BEFORE UPDATE ON inventory_txn FOR EACH ROW
 BEGIN
-    RAISE EXCEPTION 'INV-E016 inventory_txn is immutable (use reversal)' USING ERRCODE = '55000';
-END;
-$$;
-CREATE TRIGGER trg_inventory_txn_immutable
-    BEFORE UPDATE OR DELETE ON inventory_txn
-    FOR EACH ROW EXECUTE FUNCTION inventory_txn_immutable();
-SELECT enable_tenant_rls('inventory_txn');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'INV-E016 inventory_txn is immutable (use reversal)';
+END//
+CREATE TRIGGER trg_inventory_txn_no_delete BEFORE DELETE ON inventory_txn FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'INV-E016 inventory_txn is immutable (use reversal)';
+END//
+DELIMITER ;
 
 -- ===== 재고 잔량 (조회용 집계, post 만 갱신) =====
 CREATE TABLE inventory_balance (
     id            uuid        PRIMARY KEY,
-    tenant_id     uuid        NOT NULL,
-    site_id       uuid        NOT NULL,
-    warehouse_id  uuid        NOT NULL REFERENCES warehouse(id),
-    location_id   uuid        NOT NULL REFERENCES location(id),
-    item_id       uuid        NOT NULL REFERENCES item(id),
-    lot_id        uuid        NOT NULL REFERENCES lot(id),
-    stock_status  varchar(20) NOT NULL,
-    qty           qty_t       NOT NULL DEFAULT 0,
-    qty2          qty_t,
-    last_txn_at   timestamptz,
-    created_at    timestamptz NOT NULL DEFAULT now(),
-    created_by    uuid        NOT NULL,
-    updated_at    timestamptz NOT NULL DEFAULT now(),
-    updated_by    uuid        NOT NULL,
-    version       integer     NOT NULL DEFAULT 0,
+    tenant_id     uuid NOT NULL,
+    site_id       uuid NOT NULL,
+    warehouse_id  uuid NOT NULL,
+    location_id   uuid NOT NULL,
+    item_id       uuid NOT NULL,
+    lot_id        uuid NOT NULL,
+    stock_status  varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    qty           decimal(18,6) NOT NULL DEFAULT 0,
+    qty2          decimal(18,6),
+    last_txn_at   datetime(6),
+    created_at    datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by    uuid NOT NULL,
+    updated_at    datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by    uuid NOT NULL,
+    version       int NOT NULL DEFAULT 0,
     CONSTRAINT uq_inventory_balance UNIQUE (tenant_id, site_id, location_id, lot_id, stock_status),
     CONSTRAINT ck_inventory_balance_status CHECK (stock_status IN ('PENDING_QC','AVAILABLE','ON_HOLD')),
     CONSTRAINT ck_inventory_balance_qty  CHECK (qty >= 0),                  -- 음수 재고 금지 (BR-INV-04)
-    CONSTRAINT ck_inventory_balance_qty2 CHECK (qty2 IS NULL OR qty2 >= 0)
-);
-CREATE INDEX ix_inventory_balance_item     ON inventory_balance (tenant_id, site_id, item_id, stock_status) WHERE qty > 0;
-CREATE INDEX ix_inventory_balance_lot      ON inventory_balance (lot_id);
-CREATE INDEX ix_inventory_balance_location ON inventory_balance (tenant_id, location_id) WHERE qty > 0;
-SELECT enable_tenant_rls('inventory_balance');
+    CONSTRAINT ck_inventory_balance_qty2 CHECK (qty2 IS NULL OR qty2 >= 0),
+    CONSTRAINT fk_inventory_balance_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse(id),
+    CONSTRAINT fk_inventory_balance_location_id FOREIGN KEY (location_id) REFERENCES location(id),
+    CONSTRAINT fk_inventory_balance_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_inventory_balance_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_inventory_balance_item ON inventory_balance (tenant_id, site_id, item_id, stock_status);
+CREATE INDEX ix_inventory_balance_lot ON inventory_balance (lot_id);
+CREATE INDEX ix_inventory_balance_location ON inventory_balance (tenant_id, location_id);
 
 -- ===== 입고 =====
 CREATE TABLE receipt (
     id             uuid        PRIMARY KEY,
-    tenant_id      uuid        NOT NULL,
-    site_id        uuid        NOT NULL,
-    receipt_no     varchar(50) NOT NULL,
-    status         varchar(20) NOT NULL DEFAULT 'DRAFT',
+    tenant_id      uuid NOT NULL,
+    site_id        uuid NOT NULL,
+    receipt_no     varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    status         varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'DRAFT',
     receipt_date   date        NOT NULL,
-    supplier_id    uuid        NOT NULL REFERENCES partner(id),
-    warehouse_id   uuid        REFERENCES warehouse(id),       -- 기본 입고 창고
-    expected_ref   varchar(50),                                -- 입고 예정 번호 (선택)
-    erp_ref        varchar(50),                                -- ERP 발주·입고 번호 (선택)
+    supplier_id    uuid NOT NULL,
+    warehouse_id   uuid,       -- 기본 입고 창고
+    expected_ref   varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                                -- 입고 예정 번호 (선택)
+    erp_ref        varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                                -- ERP 발주·입고 번호 (선택)
     remark         text,
-    confirmed_at   timestamptz,
+    confirmed_at   datetime(6),
     confirmed_by   uuid,
-    cancelled_at   timestamptz,
+    cancelled_at   datetime(6),
     cancelled_by   uuid,
     cancel_reason  text,
     txn_group_id   uuid,
-    ext            jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    created_by     uuid        NOT NULL,
-    updated_at     timestamptz NOT NULL DEFAULT now(),
-    updated_by     uuid        NOT NULL,
-    version        integer     NOT NULL DEFAULT 0,
+    ext            json NOT NULL DEFAULT '{}',
+    created_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by     uuid NOT NULL,
+    updated_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by     uuid NOT NULL,
+    version        int NOT NULL DEFAULT 0,
     CONSTRAINT uq_receipt_no UNIQUE (tenant_id, receipt_no),
     CONSTRAINT ck_receipt_status CHECK (status IN ('DRAFT','CONFIRMED','CANCELLED')),
-    CONSTRAINT ck_receipt_confirmed CHECK (status <> 'CONFIRMED' OR (confirmed_at IS NOT NULL AND txn_group_id IS NOT NULL))
-);
+    CONSTRAINT ck_receipt_confirmed CHECK (status <> 'CONFIRMED' OR (confirmed_at IS NOT NULL AND txn_group_id IS NOT NULL)),
+    CONSTRAINT fk_receipt_supplier_id FOREIGN KEY (supplier_id) REFERENCES partner(id),
+    CONSTRAINT fk_receipt_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_receipt_site_status ON receipt (tenant_id, site_id, status, receipt_date);
-CREATE INDEX ix_receipt_supplier    ON receipt (tenant_id, supplier_id, receipt_date);
-SELECT enable_tenant_rls('receipt');
+CREATE INDEX ix_receipt_supplier ON receipt (tenant_id, supplier_id, receipt_date);
 
 CREATE TABLE receipt_line (
     id                uuid        PRIMARY KEY,
-    tenant_id         uuid        NOT NULL,
-    site_id           uuid        NOT NULL,
-    receipt_id        uuid        NOT NULL REFERENCES receipt(id),
-    line_no           integer     NOT NULL,
-    item_id           uuid        NOT NULL REFERENCES item(id),
-    location_id       uuid        NOT NULL REFERENCES location(id),
-    input_uom_id      uuid        NOT NULL REFERENCES uom(id),
-    input_qty         qty_t       NOT NULL,
-    qty               qty_t       NOT NULL,                     -- 기준 단위
-    qty2              qty_t,                                    -- 보조 단위 실측
-    supplier_lot_no   varchar(80),
+    tenant_id         uuid NOT NULL,
+    site_id           uuid NOT NULL,
+    receipt_id        uuid NOT NULL,
+    line_no           int NOT NULL,
+    item_id           uuid NOT NULL,
+    location_id       uuid NOT NULL,
+    input_uom_id      uuid NOT NULL,
+    input_qty         decimal(18,6) NOT NULL,
+    qty               decimal(18,6) NOT NULL,                     -- 기준 단위
+    qty2              decimal(18,6),                                    -- 보조 단위 실측
+    supplier_lot_no   varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     mfg_date          date,
     expiry_date       date,
-    package_count     integer,
-    package_measures  jsonb       NOT NULL DEFAULT '[]'::jsonb, -- 가변 포장 실측 [{"qty":"98.5","qty2":"30.1"}]
-    expected_line_ref varchar(50),
-    erp_line_ref      varchar(50),
-    created_lot_ids   uuid[]      NOT NULL DEFAULT '{}',        -- 확정 시 생성(또는 기본) LOT
+    package_count     int,
+    package_measures  json NOT NULL DEFAULT '[]', -- 가변 포장 실측 [{"qty":"98.5","qty2":"30.1"}]
+    expected_line_ref varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    erp_line_ref      varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    created_lot_ids   json NOT NULL DEFAULT '[]',        -- 확정 시 생성(또는 기본) LOT
     remark            text,
-    ext               jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at        timestamptz NOT NULL DEFAULT now(),
-    created_by        uuid        NOT NULL,
-    updated_at        timestamptz NOT NULL DEFAULT now(),
-    updated_by        uuid        NOT NULL,
-    version           integer     NOT NULL DEFAULT 0,
+    ext               json NOT NULL DEFAULT '{}',
+    created_at        datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by        uuid NOT NULL,
+    updated_at        datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by        uuid NOT NULL,
+    version           int NOT NULL DEFAULT 0,
     CONSTRAINT uq_receipt_line UNIQUE (receipt_id, line_no),
     CONSTRAINT ck_receipt_line_qty CHECK (input_qty > 0 AND qty > 0 AND (qty2 IS NULL OR qty2 >= 0)),
     CONSTRAINT ck_receipt_line_pkg CHECK (package_count IS NULL OR package_count > 0),
-    CONSTRAINT ck_receipt_line_dates CHECK (expiry_date IS NULL OR mfg_date IS NULL OR expiry_date >= mfg_date)
-);
+    CONSTRAINT ck_receipt_line_dates CHECK (expiry_date IS NULL OR mfg_date IS NULL OR expiry_date >= mfg_date),
+    CONSTRAINT fk_receipt_line_receipt_id FOREIGN KEY (receipt_id) REFERENCES receipt(id),
+    CONSTRAINT fk_receipt_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_receipt_line_location_id FOREIGN KEY (location_id) REFERENCES location(id),
+    CONSTRAINT fk_receipt_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_receipt_line_item ON receipt_line (tenant_id, item_id);
-CREATE INDEX ix_receipt_line_lots ON receipt_line USING gin (created_lot_ids);
-SELECT enable_tenant_rls('receipt_line');
+-- (제외) ix_receipt_line_lots: MariaDB에는 JSON 배열용 GIN 인덱스가 없다. 배열 안의 값으로 찾는 조회는 JSON_CONTAINS (전체 검사)
 
 -- ===== 조정·폐기·반품 =====
 CREATE TABLE inventory_adjustment (
     id               uuid        PRIMARY KEY,
-    tenant_id        uuid        NOT NULL,
-    site_id          uuid        NOT NULL,
-    adj_no           varchar(50) NOT NULL,
-    adj_type         varchar(20) NOT NULL,                     -- ADJUST / SCRAP / RETURN
-    status           varchar(20) NOT NULL DEFAULT 'REQUESTED', -- REQUESTED / POSTED / REJECTED / CANCELLED
-    item_id          uuid        NOT NULL REFERENCES item(id),
-    lot_id           uuid        REFERENCES lot(id),           -- 새 LOT 조정은 반영 시 채움
-    create_new_lot   boolean     NOT NULL DEFAULT false,
-    new_lot_attrs    jsonb       NOT NULL DEFAULT '{}'::jsonb, -- 공급사 LOT, 제조일, 유효기간 등
-    warehouse_id     uuid        NOT NULL REFERENCES warehouse(id),
-    location_id      uuid        NOT NULL REFERENCES location(id),
-    stock_status     varchar(20) NOT NULL,
-    book_qty         qty_t,                                    -- 요청 시점 장부 수량
-    counted_qty      qty_t,                                    -- 실물 수량 (실물 입력 시)
-    qty_delta        qty_t       NOT NULL,                     -- 기준 단위, 부호 있음
-    qty2_delta       qty_t,
-    input_uom_id     uuid        REFERENCES uom(id),
-    input_qty        qty_t,
-    reason_code      varchar(30) NOT NULL,                     -- 공통코드 INV_ADJ_REASON
+    tenant_id        uuid NOT NULL,
+    site_id          uuid NOT NULL,
+    adj_no           varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    adj_type         varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                     -- ADJUST / SCRAP / RETURN
+    status           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'REQUESTED', -- REQUESTED / POSTED / REJECTED / CANCELLED
+    item_id          uuid NOT NULL,
+    lot_id           uuid,           -- 새 LOT 조정은 반영 시 채움
+    create_new_lot   boolean NOT NULL DEFAULT false,
+    new_lot_attrs    json NOT NULL DEFAULT '{}', -- 공급사 LOT, 제조일, 유효기간 등
+    warehouse_id     uuid NOT NULL,
+    location_id      uuid NOT NULL,
+    stock_status     varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    book_qty         decimal(18,6),                                    -- 요청 시점 장부 수량
+    counted_qty      decimal(18,6),                                    -- 실물 수량 (실물 입력 시)
+    qty_delta        decimal(18,6) NOT NULL,                     -- 기준 단위, 부호 있음
+    qty2_delta       decimal(18,6),
+    input_uom_id     uuid,
+    input_qty        decimal(18,6),
+    reason_code      varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                     -- 공통코드 INV_ADJ_REASON
     memo             text,
-    partner_id       uuid        REFERENCES partner(id),       -- 반품 공급사
-    ref_doc_type     varchar(20),                              -- QC_DISPOSITION 등
+    partner_id       uuid,       -- 반품 공급사
+    ref_doc_type     varchar(20) CHARACTER SET ascii COLLATE ascii_bin,                              -- QC_DISPOSITION 등
     ref_doc_id       uuid,                                     -- ref: qc_disposition(id) (QC 는 INV 뒤 순서, FK 없음)
-    requested_at     timestamptz NOT NULL DEFAULT now(),
-    requested_by     uuid        NOT NULL,
-    approved_at      timestamptz,
+    requested_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    requested_by     uuid NOT NULL,
+    approved_at      datetime(6),
     approved_by      uuid,
     rejected_reason  text,
-    posted_at        timestamptz,
+    posted_at        datetime(6),
     txn_group_id     uuid,
-    ext              jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at       timestamptz NOT NULL DEFAULT now(),
-    created_by       uuid        NOT NULL,
-    updated_at       timestamptz NOT NULL DEFAULT now(),
-    updated_by       uuid        NOT NULL,
-    version          integer     NOT NULL DEFAULT 0,
+    ext              json NOT NULL DEFAULT '{}',
+    created_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by       uuid NOT NULL,
+    updated_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by       uuid NOT NULL,
+    version          int NOT NULL DEFAULT 0,
     CONSTRAINT uq_inventory_adjustment_no UNIQUE (tenant_id, adj_no),
     CONSTRAINT ck_inventory_adjustment_type CHECK (adj_type IN ('ADJUST','SCRAP','RETURN')),
     CONSTRAINT ck_inventory_adjustment_status CHECK (status IN ('REQUESTED','POSTED','REJECTED','CANCELLED')),
@@ -1014,132 +1028,148 @@ CREATE TABLE inventory_adjustment (
     CONSTRAINT ck_inventory_adjustment_return CHECK (adj_type <> 'RETURN' OR partner_id IS NOT NULL),
     CONSTRAINT ck_inventory_adjustment_posted CHECK (
         status <> 'POSTED' OR (posted_at IS NOT NULL AND lot_id IS NOT NULL AND txn_group_id IS NOT NULL)),
-    CONSTRAINT ck_inventory_adjustment_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL))
-);
+    CONSTRAINT ck_inventory_adjustment_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL)),
+    CONSTRAINT fk_inventory_adjustment_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_inventory_adjustment_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_inventory_adjustment_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse(id),
+    CONSTRAINT fk_inventory_adjustment_location_id FOREIGN KEY (location_id) REFERENCES location(id),
+    CONSTRAINT fk_inventory_adjustment_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_inventory_adjustment_partner_id FOREIGN KEY (partner_id) REFERENCES partner(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_inventory_adjustment_status ON inventory_adjustment (tenant_id, site_id, status, requested_at);
-CREATE INDEX ix_inventory_adjustment_lot    ON inventory_adjustment (lot_id);
-SELECT enable_tenant_rls('inventory_adjustment');
+CREATE INDEX ix_inventory_adjustment_lot ON inventory_adjustment (lot_id);
 
 -- ===== 출하 지시 =====
 CREATE TABLE ship_order (
     id               uuid        PRIMARY KEY,
-    tenant_id        uuid        NOT NULL,
-    site_id          uuid        NOT NULL,
-    ship_order_no    varchar(50) NOT NULL,
-    status           varchar(20) NOT NULL DEFAULT 'OPEN',
-    customer_id      uuid        NOT NULL REFERENCES partner(id),
+    tenant_id        uuid NOT NULL,
+    site_id          uuid NOT NULL,
+    ship_order_no    varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    status           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'OPEN',
+    customer_id      uuid NOT NULL,
     order_date       date        NOT NULL,
     due_date         date        NOT NULL,
-    customer_po_no   varchar(50),
-    erp_ref          varchar(50),
+    customer_po_no   varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    erp_ref          varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     ship_to_address  text,
     remark           text,
-    closed_short     boolean     NOT NULL DEFAULT false,      -- 잔량 마감으로 SHIPPED
-    closed_at        timestamptz,
-    cancelled_at     timestamptz,
+    closed_short     boolean NOT NULL DEFAULT false,      -- 잔량 마감으로 SHIPPED
+    closed_at        datetime(6),
+    cancelled_at     datetime(6),
     cancel_reason    text,
-    ext              jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at       timestamptz NOT NULL DEFAULT now(),
-    created_by       uuid        NOT NULL,
-    updated_at       timestamptz NOT NULL DEFAULT now(),
-    updated_by       uuid        NOT NULL,
-    version          integer     NOT NULL DEFAULT 0,
+    ext              json NOT NULL DEFAULT '{}',
+    created_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by       uuid NOT NULL,
+    updated_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by       uuid NOT NULL,
+    version          int NOT NULL DEFAULT 0,
     CONSTRAINT uq_ship_order_no UNIQUE (tenant_id, ship_order_no),
-    CONSTRAINT ck_ship_order_status CHECK (status IN ('OPEN','PICKING','SHIPPED','CANCELLED'))
-);
+    CONSTRAINT ck_ship_order_status CHECK (status IN ('OPEN','PICKING','SHIPPED','CANCELLED')),
+    CONSTRAINT fk_ship_order_customer_id FOREIGN KEY (customer_id) REFERENCES partner(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_ship_order_site_status ON ship_order (tenant_id, site_id, status, due_date);
-CREATE INDEX ix_ship_order_customer    ON ship_order (tenant_id, customer_id, due_date);
-SELECT enable_tenant_rls('ship_order');
+CREATE INDEX ix_ship_order_customer ON ship_order (tenant_id, customer_id, due_date);
 
 CREATE TABLE ship_order_line (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL,
-    ship_order_id       uuid        NOT NULL REFERENCES ship_order(id),
-    line_no             integer     NOT NULL,
-    item_id             uuid        NOT NULL REFERENCES item(id),
-    input_uom_id        uuid        NOT NULL REFERENCES uom(id),   -- 판매 단위
-    input_qty           qty_t       NOT NULL,
-    qty                 qty_t       NOT NULL,                      -- 기준 단위 지시 수량
-    shipped_qty         qty_t       NOT NULL DEFAULT 0,            -- 확정 출하 누계 (기준 단위)
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    ship_order_id       uuid NOT NULL,
+    line_no             int NOT NULL,
+    item_id             uuid NOT NULL,
+    input_uom_id        uuid NOT NULL,   -- 판매 단위
+    input_qty           decimal(18,6) NOT NULL,
+    qty                 decimal(18,6) NOT NULL,                      -- 기준 단위 지시 수량
+    shipped_qty         decimal(18,6) NOT NULL DEFAULT 0,            -- 확정 출하 누계 (기준 단위)
     due_date            date,
-    erp_line_ref        varchar(50),
-    customer_item_code  varchar(50),
+    erp_line_ref        varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
+    customer_item_code  varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     remark              text,
-    created_at          timestamptz NOT NULL DEFAULT now(),
-    created_by          uuid        NOT NULL,
-    updated_at          timestamptz NOT NULL DEFAULT now(),
-    updated_by          uuid        NOT NULL,
-    version             integer     NOT NULL DEFAULT 0,
+    created_at          datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by          uuid NOT NULL,
+    updated_at          datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by          uuid NOT NULL,
+    version             int NOT NULL DEFAULT 0,
     CONSTRAINT uq_ship_order_line UNIQUE (ship_order_id, line_no),
-    CONSTRAINT ck_ship_order_line_qty CHECK (input_qty > 0 AND qty > 0 AND shipped_qty >= 0)
-);
+    CONSTRAINT ck_ship_order_line_qty CHECK (input_qty > 0 AND qty > 0 AND shipped_qty >= 0),
+    CONSTRAINT fk_ship_order_line_ship_order_id FOREIGN KEY (ship_order_id) REFERENCES ship_order(id),
+    CONSTRAINT fk_ship_order_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_ship_order_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_ship_order_line_item ON ship_order_line (tenant_id, item_id);
-SELECT enable_tenant_rls('ship_order_line');
 
 -- ===== 출하 (피킹 → 확정) =====
 CREATE TABLE shipment (
     id             uuid        PRIMARY KEY,
-    tenant_id      uuid        NOT NULL,
-    site_id        uuid        NOT NULL,
-    shipment_no    varchar(50),                                -- 확정 시 채번 (SHIPMENT)
-    ship_order_id  uuid        NOT NULL REFERENCES ship_order(id),
-    customer_id    uuid        NOT NULL REFERENCES partner(id),
-    status         varchar(20) NOT NULL DEFAULT 'PICKING',     -- PICKING / CONFIRMED / CANCELLED
+    tenant_id      uuid NOT NULL,
+    site_id        uuid NOT NULL,
+    shipment_no    varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                                -- 확정 시 채번 (SHIPMENT)
+    ship_order_id  uuid NOT NULL,
+    customer_id    uuid NOT NULL,
+    status         varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'PICKING',     -- PICKING / CONFIRMED / CANCELLED
     ship_date      date,
-    vehicle_no     varchar(30),
+    vehicle_no     varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     remark         text,
-    confirmed_at   timestamptz,
+    confirmed_at   datetime(6),
     confirmed_by   uuid,
-    cancelled_at   timestamptz,
+    cancelled_at   datetime(6),
     cancel_reason  text,
     txn_group_id   uuid,
-    ext            jsonb       NOT NULL DEFAULT '{}'::jsonb,
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    created_by     uuid        NOT NULL,
-    updated_at     timestamptz NOT NULL DEFAULT now(),
-    updated_by     uuid        NOT NULL,
-    version        integer     NOT NULL DEFAULT 0,
+    ext            json NOT NULL DEFAULT '{}',
+    created_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by     uuid NOT NULL,
+    updated_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by     uuid NOT NULL,
+    version        int NOT NULL DEFAULT 0,
     CONSTRAINT uq_shipment_no UNIQUE (tenant_id, shipment_no),
     CONSTRAINT ck_shipment_status CHECK (status IN ('PICKING','CONFIRMED','CANCELLED')),
     CONSTRAINT ck_shipment_confirmed CHECK (
         status <> 'CONFIRMED' OR (shipment_no IS NOT NULL AND ship_date IS NOT NULL
-                                  AND confirmed_at IS NOT NULL AND txn_group_id IS NOT NULL))
-);
-CREATE UNIQUE INDEX uq_shipment_picking ON shipment (ship_order_id) WHERE status = 'PICKING';  -- 지시당 피킹 중 출하 1건
+                                  AND confirmed_at IS NOT NULL AND txn_group_id IS NOT NULL)),
+    CONSTRAINT fk_shipment_ship_order_id FOREIGN KEY (ship_order_id) REFERENCES ship_order(id),
+    CONSTRAINT fk_shipment_customer_id FOREIGN KEY (customer_id) REFERENCES partner(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE shipment
+    ADD COLUMN uk_shipment_picking varchar(37) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (IF(status = 'PICKING', ship_order_id, NULL)) PERSISTENT INVISIBLE,
+    ADD UNIQUE INDEX uq_shipment_picking (uk_shipment_picking);  -- 지시당 피킹 중 출하 1건
 CREATE INDEX ix_shipment_customer ON shipment (tenant_id, customer_id, ship_date);
-SELECT enable_tenant_rls('shipment');
 
 CREATE TABLE shipment_line (
     id                  uuid        PRIMARY KEY,
-    tenant_id           uuid        NOT NULL,
-    site_id             uuid        NOT NULL,
-    shipment_id         uuid        NOT NULL REFERENCES shipment(id),
-    ship_order_line_id  uuid        NOT NULL REFERENCES ship_order_line(id),
-    item_id             uuid        NOT NULL REFERENCES item(id),
-    lot_id              uuid        NOT NULL REFERENCES lot(id),
-    location_id         uuid        NOT NULL REFERENCES location(id),
-    qty                 qty_t       NOT NULL,                      -- 기준 단위
-    qty2                qty_t,
-    input_uom_id        uuid        REFERENCES uom(id),
-    input_qty           qty_t,
-    box_no              varchar(50),                               -- 박스·팔레트 번호 (2차, OI-LOT-10)
-    picked_at           timestamptz NOT NULL DEFAULT now(),
-    picked_by           uuid        NOT NULL,
-    inventory_txn_id    uuid        REFERENCES inventory_txn(id),  -- 확정 시 SHP
-    created_at          timestamptz NOT NULL DEFAULT now(),
-    created_by          uuid        NOT NULL,
-    updated_at          timestamptz NOT NULL DEFAULT now(),
-    updated_by          uuid        NOT NULL,
-    version             integer     NOT NULL DEFAULT 0,
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    shipment_id         uuid NOT NULL,
+    ship_order_line_id  uuid NOT NULL,
+    item_id             uuid NOT NULL,
+    lot_id              uuid NOT NULL,
+    location_id         uuid NOT NULL,
+    qty                 decimal(18,6) NOT NULL,                      -- 기준 단위
+    qty2                decimal(18,6),
+    input_uom_id        uuid,
+    input_qty           decimal(18,6),
+    box_no              varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                               -- 박스·팔레트 번호 (2차, OI-LOT-10)
+    picked_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    picked_by           uuid NOT NULL,
+    inventory_txn_id    uuid,  -- 확정 시 SHP
+    created_at          datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    created_by          uuid NOT NULL,
+    updated_at          datetime(6) NOT NULL DEFAULT current_timestamp(6),
+    updated_by          uuid NOT NULL,
+    version             int NOT NULL DEFAULT 0,
     CONSTRAINT uq_shipment_line_pick UNIQUE (shipment_id, ship_order_line_id, lot_id, location_id),
     CONSTRAINT ck_shipment_line_qty CHECK (qty > 0 AND (qty2 IS NULL OR qty2 >= 0)),
-    CONSTRAINT ck_shipment_line_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL))
-);
-CREATE INDEX ix_shipment_line_lot      ON shipment_line (lot_id);                 -- 정방향 추적 (LOT → 고객)
-CREATE INDEX ix_shipment_line_reserve  ON shipment_line (lot_id, location_id);    -- 예약 수량 계산
-CREATE INDEX ix_shipment_line_so_line  ON shipment_line (ship_order_line_id);
-SELECT enable_tenant_rls('shipment_line');
+    CONSTRAINT ck_shipment_line_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL)),
+    CONSTRAINT fk_shipment_line_shipment_id FOREIGN KEY (shipment_id) REFERENCES shipment(id),
+    CONSTRAINT fk_shipment_line_ship_order_line_id FOREIGN KEY (ship_order_line_id) REFERENCES ship_order_line(id),
+    CONSTRAINT fk_shipment_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_shipment_line_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
+    CONSTRAINT fk_shipment_line_location_id FOREIGN KEY (location_id) REFERENCES location(id),
+    CONSTRAINT fk_shipment_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_shipment_line_inventory_txn_id FOREIGN KEY (inventory_txn_id) REFERENCES inventory_txn(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_shipment_line_lot ON shipment_line (lot_id);                 -- 정방향 추적 (LOT → 고객)
+CREATE INDEX ix_shipment_line_reserve ON shipment_line (lot_id, location_id);    -- 예약 수량 계산
+CREATE INDEX ix_shipment_line_so_line ON shipment_line (ship_order_line_id);
 ```
 
 - 공통 컬럼 예외: `inventory_txn`은 불변 이력이라 `updated_*`·`version`이 없다. 문서 헤더(`receipt`, `inventory_adjustment`, `ship_order`, `shipment`)와 `receipt_line`만 `ext`를 가진다.
@@ -1192,7 +1222,7 @@ SELECT enable_tenant_rls('shipment_line');
 | TS-INV-38 | PROCESS 단계 LOT으로 post | INV-E017 |
 | TS-INV-39 | 검사 합격: LOT이 changeStockStatus(PENDING_QC → AVAILABLE), 잔량 2 로케이션 | STS 4건(로케이션별 −/+), 잔량 상태 이동, 합계 불변 |
 | TS-INV-40 | 정합성 배치 실행 (정상 데이터) | C1~C8 불일치 0건 |
-| TS-INV-41 | 다른 테넌트 재고 조회 | RLS로 0건 |
+| TS-INV-41 | 다른 테넌트 재고 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건 |
 
 ---
 
@@ -1217,3 +1247,4 @@ SELECT enable_tenant_rls('shipment_line');
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. SPEC-LOT-001(v0.1)의 재고 부분(트랜잭션 유형, 잔량 키, 역분개, 정합성 쿼리, 잠금 순서)을 INV 파트로 이관, 입고·조정·출하 문서 테이블과 INV-F01~F11 기능, `InventoryService.post` 계약 정의 |
+| v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
