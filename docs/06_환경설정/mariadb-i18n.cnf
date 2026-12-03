@@ -1,0 +1,25 @@
+# MES 다국어(utf8mb4) MariaDB 권장 설정 — 검증 환경: MariaDB 10.11.14
+# 적용 위치 예: /etc/mysql/mariadb.conf.d/60-mes-i18n.cnf  (적용 후 서버 재시작)
+
+[client]
+default-character-set = utf8mb4
+
+[mysql]
+default-character-set = utf8mb4
+
+[mysqldump]
+default-character-set = utf8mb4
+
+[mysqld]
+# 문자 집합·정렬 규칙: 새로 만드는 DB·테이블의 기본값
+character-set-server = utf8mb4
+collation-server     = utf8mb4_unicode_ci
+
+# 엄격 모드: 길이 초과·잘못된 문자 값을 조용히 자르지 않고 오류로 막는다
+sql_mode = STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION
+
+# 시각은 표준시(UTC)로 저장한다 (화면에서 공장 시간대로 변환)
+default_time_zone = +00:00
+
+# 긴 문자열 인덱스·행 형식 (10.2 이후 기본값이지만 명시)
+innodb_default_row_format = dynamic

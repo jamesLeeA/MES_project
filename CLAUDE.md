@@ -6,7 +6,8 @@
 - 문서 목록: `docs/README.md`
 - 기준 규칙: `docs/03_전체명세/03_전체_운영명세서.md` (파트 구조, 이름 규칙, 상태·이벤트·오류 코드, 테이블 소유)
 - 파트별 명세: `docs/05_파트명세/SPEC-*.md`, 처리흐름: `docs/04_처리흐름/FLOW-*.md`
-- DB 스키마: `docs/dev/schema.sql`
+- DB 스키마: `docs/dev/schema.sql` (**주의: PostgreSQL 기준. 사용 DB는 MariaDB로 확정(D-TEC-03)되었으므로 변환 전에는 DDL을 그대로 쓰지 않는다**)
+- MariaDB 다국어 설정: `docs/06_환경설정/06_MariaDB_다국어_환경설정.md` — 문자 집합 `utf8mb4`, 코드 컬럼 `utf8mb4_nopad_bin`, 이름 컬럼 `utf8mb4_unicode_ci`, 시각 `DATETIME(6)`(UTC)
 - 코드 생성 절차와 규칙: `docs/dev/코드생성_가이드.md` — 소스를 만들거나 고치기 전에 반드시 읽는다
 
 ## 핵심 규칙

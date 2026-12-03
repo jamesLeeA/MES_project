@@ -55,7 +55,7 @@ const T1 = "01 시스템 구성";
   });
   txt(s, "애플리케이션: 하나의 프로그램 안에서 9개 파트(모듈)로 나눔", 0.5, TOP + 2.88, 12.33, 0.3, { size: 11.5, color: C.accent5, align: "center" });
   line(s, 6.67, TOP + 3.2, 6.67, TOP + 3.5, { color: C.text2 });
-  box(s, [{ text: "데이터베이스 (PostgreSQL)  ", options: { bold: true } }, { text: "고객사별 행 격리 · 업무 데이터 · 이벤트 대기열(outbox)" }], 0.5, TOP + 3.5, 12.33, 0.6, "sys", { size: 13 });
+  box(s, [{ text: "데이터베이스 (MariaDB 확정, 현재 DDL은 PostgreSQL 기준)  ", options: { bold: true } }, { text: "고객사별 행 격리 · 업무 데이터 · 이벤트 대기열(outbox)" }], 0.5, TOP + 3.5, 12.33, 0.6, "sys", { size: 13 });
   box(s, [{ text: "이벤트 발행기  ", options: { bold: true } }, { text: "저장이 끝난 뒤 ERP 전송 · 라벨 출력 · 검사 의뢰 등 후속 처리를 따로 실행 (현장 작업은 기다리지 않음)" }], 0.5, TOP + 4.35, 12.33, 0.6, "evt", { size: 12.5, align: "left", margin: 12 });
   s.addNotes("사용자 채널은 관리자 웹, 현장 단말, 외부 시스템 세 가지이고, 모두 같은 API를 사용합니다. 애플리케이션은 하나의 프로그램이지만 9개 파트로 나눠 각자 책임을 가집니다. 저장 후 처리해야 하는 외부 연동은 이벤트 발행기가 따로 처리합니다.");
 }
@@ -106,10 +106,11 @@ const T2 = "02 공통 규칙";
   ];
   K.forEach(([t, items], i) => {
     const x = 0.5 + i * 4.18;
-    card(s, x, TOP, 3.97, 5.4);
+    card(s, x, TOP, 3.97, 5.0);
     txt(s, t, x + 0.25, TOP + 0.2, 3.5, 0.45, { size: 17, bold: true, color: C.text2 });
     items.forEach((it, k) => { s.addShape(SH.OVAL, { x: x + 0.28, y: TOP + 0.98 + k * 0.82, w: 0.14, h: 0.14, fill: { color: C.accent2 }, line: { color: C.accent2 }, objectName: "dot" }); txt(s, it, x + 0.55, TOP + 0.85 + k * 0.82, 3.2, 0.7, { size: 13 }); });
   });
+  txt(s, "DB가 MariaDB이면 문자 집합·컬럼 타입·정렬 규칙은 06 MariaDB 다국어 환경설정을 따릅니다.", 0.5, TOP + 5.15, 12.33, 0.3, { size: 11.5, color: C.accent5 });
   s.addNotes("여러 고객사가 같은 프로그램을 쓰므로 데이터는 고객사별로 철저히 나뉩니다. 해외 공장을 고려해 시각은 표준시로 저장하고, 업무 날짜는 공장 현지 날짜로 계산합니다.");
 }
 {
@@ -340,7 +341,7 @@ const T4 = "04 파트 간 연결";
     ["LOT 미관리 품목", "품목·공장별 기본 LOT", "LOT · INV"],
     ["마이너스 재고", "불허", "INV"],
     ["현장 화면 방식", "웹 기반", "전체"],
-    ["데이터베이스", "PostgreSQL", "전체"],
+    ["데이터베이스", "MariaDB 확정 (기존 기본안 PostgreSQL, DDL 변환 필요)", "전체"],
     ["ERP 연동 수준", "1차 엑셀·파일, 실시간 연결은 2차", "IF"],
   ], 0.5, TOP, [3.3, 5.8, 3.23], { size: 12.5, hsize: 13, rowH: 0.48, boldFirst: true, name: "assumptions" });
   txt(s, "01 개발범위 정의서의 결정 체크리스트에서 다르게 결정되면 이 문서와 해당 파트 문서를 함께 고칩니다.", 0.5, TOP + 5.0, 12.33, 0.35, { size: 12, color: C.accent5 });
