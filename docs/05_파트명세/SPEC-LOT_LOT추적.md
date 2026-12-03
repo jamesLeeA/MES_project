@@ -601,7 +601,10 @@ TENANT_ADMIN은 모든 LOT 권한을 가진다.
 | `LotService.reopen(lotId, ref)` | INV, PRD | 역분개로 잔량 복귀 시 직전 상태로 |
 | `LotService.requestLabel(lotIds, labelType, opts)` | LOT 내부, PRD(런카드 재출력) | LOT-F02 출력 요청 기록 + `LabelPrintRequested` |
 | `LotService.recordPrintResult(printId, result, message)` | IF | 라벨 출력 결과 |
+| `LotService.revertSplit(childLotId, ref)` | PRD | 분할 취소: 자식 LOT 잔량을 부모로 되돌리고 자식은 종료(CONSUMED), SPLIT 계보 `reversed`. 자식이 이미 투입·출하되었으면 LOT-E010 |
+| `LotService.voidUnused(lotId, reason)` | PRD | 공정 실적이 없는 QUEUED 공정 LOT 정리(확정 해제·지시 취소). 실적·계보가 있으면 LOT-E010. 종료 상태 SCRAPPED, 이력에 사유 기록 |
 | `LotQuery.getByNo(siteId, lotNo)` / `assertUsable(lotId, usage)` | INV, PRD, QC | 스캔 조회, 사용 가능 검사(E001·E002·E005·E009·E022) |
+| `LotQuery.labelData(lotId)` | IF | 라벨 출력 데이터: lot_no, 품목 코드·이름, 수량·단위, 제조일, 유효기간, 공급사 LOT, 작업지시 번호 |
 
 SPI (LOT이 정의):
 

@@ -734,6 +734,7 @@ run(id, op, fn):                                   # 업무 트랜잭션 안
 | `IdempotencyService.run(clientRequestId, op, fn)` | 멱등성 처리 (보통 파이프라인이 자동 적용) |
 | `AuditService.record(entity, id, before, after, reason)` | 감사로그 |
 | `ConfigService.get(key, scopeCtx)` | 설정 조회 |
+| `I18nTextService.put(entityType, entityId, field, translations)` / `get(entityType, entityId, field, lang)` | 마스터 데이터 이름 번역 저장·조회 (호출자 트랜잭션에 참여) |
 | `I18nService.message(key, args, lang?)` / `I18nService.name(entityType, entityId, field, fallback)` | 문구·데이터 번역 |
 | `SiteClock.businessDate(siteId, instant)` / `SiteClock.zone(siteId)` | 사이트 업무 일자·시간대 |
 | `RequestContext.current()` | tenantId, siteId, userId, workerId, lang, clientRequestId |
