@@ -1,0 +1,121 @@
+{
+  "part": "LOT",
+  "name": "LOT·추적",
+  "purpose": "자재·반제품·완제품 LOT을 한 모델로 관리하고, LOT 번호 하나로 원인과 영향 범위를 추적한다",
+  "scope": [["LOT 생성·채번", "C"], ["기본 LOT", "C"], ["라벨 발행·재발행", "C"], ["검사 판정 반영", "C"], ["보류·해제", "C"], ["분할·병합", "C"], ["정·역방향 추적", "C"], ["추적 일괄 보류", "C"], ["LOT 이력 조회", "C"], ["박스·팔레트 번호", "S"], ["리콜 보고서", "S"], ["시리얼 추적", "A"]],
+  "entities": [
+    ["lot", "LOT", "RM/SF/FG, 단계·상태·잔량·기본 LOT"],
+    ["lot_status_history", "LOT 상태 이력", "상태·단계 변경, 사유, 참조 문서"],
+    ["lot_genealogy", "LOT 계보", "부모→자식, 투입·변환·분할·병합"],
+    ["lot_label_print", "라벨 발행 이력", "출력 요청·결과, 재발행 사유"]
+  ],
+  "states": [
+    {"entity": "lot.status", "codes": [["PENDING_QC", "검사대기"], ["AVAILABLE", "가용"], ["ON_HOLD", "보류"], ["CONSUMED", "소진"], ["SHIPPED", "출하"], ["SCRAPPED", "폐기"], ["RETURNED", "반품"]]},
+    {"entity": "lot.stage", "codes": [["STOCK", "재고"], ["PROCESS", "공정 중"]]},
+    {"entity": "lot.op_state", "codes": [["QUEUED", "대기"], ["RUNNING", "작업 중"]]},
+    {"entity": "lot_genealogy.rel_type", "codes": [["CONSUME", "투입"], ["TRANSFORM", "변환"], ["SPLIT", "분할"], ["MERGE", "병합"]]}
+  ],
+  "functions": [
+    ["LOT-F01", "LOT 생성", "채번·초기 상태·라벨 요청, 기본 LOT 자동 생성", "C"],
+    ["LOT-F02", "라벨 발행·재발행", "출력 요청 기록, IF가 출력. 재발행 사유 필수", "C"],
+    ["LOT-F03", "검사 판정 반영", "PASS 가용, FAIL·조건부 보류, 특채 가용", "C"],
+    ["LOT-F04", "보류·해제", "사유 필수, 일괄 처리, QC 보류는 QC로만 해제", "C"],
+    ["LOT-F05", "분할", "부모-nn 번호, 속성 상속, 계보 SPLIT", "C"],
+    ["LOT-F06", "병합", "같은 품목·가용 LOT, 유효기간 가장 이른 날짜", "C"],
+    ["LOT-F07", "추적 조회", "재귀 계보 조회 + 공정·검사·출하 정보", "C"],
+    ["LOT-F08", "LOT 이력 조회", "상태·계보·라벨·재고·공정·검사 타임라인", "C"]
+  ],
+  "rules": [
+    ["BR-LOT-01", "LOT 번호는 테넌트·사이트 안에서 유일"],
+    ["BR-LOT-02", "품목·구분·번호·생성 출처는 생성 후 변경 불가"],
+    ["BR-LOT-03", "가용(AVAILABLE) LOT만 투입·출하·병합"],
+    ["BR-LOT-04", "보류 해제는 사유·권한 필요, 감사로그 기록"],
+    ["BR-LOT-05", "유효기간 경과 LOT은 사용 차단(설정 시 경고)"],
+    ["BR-LOT-06", "검사 판정 보류는 QC 처리·특채로만 해제"],
+    ["BR-LOT-08", "재고 LOT 잔량은 INV 잔량 합계와 항상 같음"],
+    ["BR-LOT-09", "병합 LOT 유효기간·제조일은 가장 이른 날짜"],
+    ["BR-LOT-10", "분할 LOT은 원 LOT 속성을 상속"],
+    ["BR-LOT-12", "역분개로 잔량 복귀 시 종료 상태에서 직전 상태로"],
+    ["BR-LOT-14", "계보는 삭제하지 않고 취소 표시만"],
+    ["BR-LOT-17", "기본 LOT은 품목·사이트당 하나, 분할·병합 불가"]
+  ],
+  "configs": [
+    ["lot.auto_label_on_create", "true", "새 LOT 생성 시 라벨 자동 요청"],
+    ["lot.split_numbering", "PARENT_SUFFIX", "분할 번호: 부모-nn 또는 독립"],
+    ["lot.expired_lot_policy", "BLOCK", "유효기간 경과 LOT 차단·경고"],
+    ["lot.expiry_inherit", "true", "생산 LOT 유효기간 자재 상속"],
+    ["lot.supplier_lot_required", "false", "입고 시 공급사 LOT 필수"],
+    ["lot.merge_same_location_only", "true", "같은 위치 LOT만 병합"],
+    ["lot.trace_max_depth", "30", "추적 최대 깊이"],
+    ["lot.trace_max_rows", "5000", "추적 결과 최대 행 수"]
+  ],
+  "events": [
+    ["LotCreated", "발행", "LOT 생성 시. 알림·연동"],
+    ["LotStatusChanged", "발행", "상태·단계 변경 시. 알림(2차)"],
+    ["LotSplit", "발행", "분할 완료 시"],
+    ["LotMerged", "발행", "병합 완료 시"],
+    ["LabelPrintRequested", "발행", "라벨 출력 요청. IF가 출력"]
+  ],
+  "screens": [
+    ["W-LOT-01", "LOT 조회·상세", "전체"],
+    ["W-LOT-02", "LOT 추적", "품질"],
+    ["W-LOT-03", "보류·해제 관리", "품질"],
+    ["W-LOT-04", "분할·병합", "창고·품질"],
+    ["W-LOT-05", "라벨 발행 이력", "창고·품질"],
+    ["T-LOT-01", "LOT 스캔 조회", "현장"],
+    ["T-LOT-02", "라벨 재발행", "현장"],
+    ["T-LOT-03", "분할", "현장"]
+  ],
+  "flows": [
+    {"id": "FLOW-LOT-01", "name": "LOT 생성 (채번·라벨)", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "생성 요청", "detail": "입고·작업 시작에서 호출"},
+       {"t": "dec", "title": "LOT 관리 품목?", "no": "LOT-E024"},
+       {"t": "dec", "title": "유효기간 OK?", "no": "LOT-E020"},
+       {"t": "proc", "title": "초기 상태", "detail": "검사 대상이면 검사대기"},
+       {"t": "proc", "title": "채번", "detail": "R/S/P+날짜+순번"},
+       {"t": "db", "title": "LOT 저장", "detail": "LOT·상태 이력·라벨 요청"},
+       {"t": "evt", "title": "이벤트", "detail": "LotCreated·라벨 요청"},
+       {"t": "io", "title": "라벨 출력", "detail": "커밋 후 IF가 출력"}
+     ]},
+    {"id": "FLOW-LOT-02", "name": "판정 반영과 보류·해제", "ppt": false,
+     "steps": [
+       {"t": "io", "title": "반영 요청", "detail": "QC 판정·보류·해제"},
+       {"t": "dec", "title": "종료 LOT 아님?", "no": "LOT-E022"},
+       {"t": "proc", "title": "상태 전이", "detail": "상태 기계 검증"},
+       {"t": "db", "title": "재고 상태", "detail": "INV STS 전기"},
+       {"t": "evt", "title": "이벤트", "detail": "LotStatusChanged"}
+     ]},
+    {"id": "FLOW-LOT-03", "name": "분할·병합", "ppt": false,
+     "steps": [
+       {"t": "io", "title": "분할 요청", "detail": "원 LOT·수량 목록"},
+       {"t": "dec", "title": "합계<잔량?", "no": "LOT-E006"},
+       {"t": "proc", "title": "자식 채번", "detail": "부모 번호-nn"},
+       {"t": "db", "title": "계보 기록", "detail": "SPLIT·수량 이동"},
+       {"t": "evt", "title": "이벤트", "detail": "LotSplit·라벨 요청"}
+     ]},
+    {"id": "FLOW-LOT-04", "name": "추적 조회·일괄 보류", "ppt": false,
+     "steps": [
+       {"t": "io", "title": "시작 LOT", "detail": "LOT·공급사 LOT 번호"},
+       {"t": "proc", "title": "계보 재귀", "detail": "순환 방지·깊이 제한"},
+       {"t": "proc", "title": "보강 조회", "detail": "공정·검사·출하"},
+       {"t": "io", "title": "결과 표시", "detail": "트리·요약·고객 목록"},
+       {"t": "db", "title": "일괄 보류", "detail": "영향 LOT 보류"}
+     ]},
+    {"id": "FLOW-LOT-05", "name": "기본 LOT 처리", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "미관리 품목", "detail": "입고·투입·조정 처리"},
+       {"t": "dec", "title": "LOT 미관리?", "no": "LOT-E024"},
+       {"t": "dec", "title": "기본 LOT 있음?", "no": "새로 생성"},
+       {"t": "db", "title": "기본 LOT 생성", "detail": "품목코드-DEFAULT"},
+       {"t": "proc", "title": "재고 전기", "detail": "INV가 잔량 반영"},
+       {"t": "proc", "title": "종료 안 함", "detail": "잔량 0이어도 유지"}
+     ]}
+  ],
+  "open_issues": [
+    ["OI-LOT-01", "같은 LOT의 여러 위치 분산 허용 (현재안: 허용)"],
+    ["OI-LOT-02", "박스·팔레트 번호로 포장 단위 추적 (2차 선택)"],
+    ["OI-LOT-05", "추적 성능: 재귀 쿼리 vs 폐포 테이블"],
+    ["OI-LOT-07", "여러 공장이 LOT 번호 공간 공유 여부"]
+  ]
+}

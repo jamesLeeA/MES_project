@@ -57,9 +57,9 @@ PJ.forEach((p) => {
       box(s, cut(n, 14), x + 0.6, y, 2.25, 0.46, "soft", { size: 11, align: "left", margin: 6 });
     });
     txt(s, "주요 테이블", 6.6, TOP + 0.85, 6, 0.35, { size: 14, bold: true, color: C.text2 });
-    const ent = p.entities.slice(0, 9);
-    rowsTable(s, ["테이블", "이름", "설명"], ent.map(([t, n, d]) => [t, n, cut(d, 30)]), 6.6, TOP + 1.25, [2.3, 1.45, 2.48], { size: 10, rowH: 0.42, name: "entities" });
-    if (p.entities.length > 9) txt(s, `외 ${p.entities.length - 9}개 테이블은 원본 문서 참조`, 6.6, TOP + 5.15, 6.2, 0.3, { size: 10.5, color: C.accent5 });
+    const ent = p.entities.slice(0, 8);
+    rowsTable(s, ["테이블", "이름", "설명"], ent.map(([t, n, d]) => [t, n, cut(d, 30)]), 6.6, TOP + 1.25, [2.3, 1.45, 2.48], { size: 10, rowH: 0.4, name: "entities" });
+    if (p.entities.length > 8) txt(s, `외 ${p.entities.length - 8}개 테이블은 원본 문서 참조`, 6.6, TOP + 5.1, 6.2, 0.3, { size: 10.5, color: C.accent5 });
     s.addNotes(`${p.name} 파트의 목적, 단계별 포함 기능, 주요 테이블입니다. 상세 DDL은 docs/05_파트명세/${SPECFILE[p.part]}.md §14에 있습니다.`);
   }
   // functions

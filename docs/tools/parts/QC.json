@@ -1,0 +1,127 @@
+{
+  "part": "QC",
+  "name": "품질검사",
+  "purpose": "검사 의뢰를 자동 생성하고 결과·판정을 LOT 상태에 즉시 반영해 불량 자재·제품의 투입·출하를 막는다",
+  "scope": [["검사 의뢰 생성", "C"], ["검사 결과 입력", "C"], ["판정 확정", "C"], ["불합격 처리", "C"], ["특채 승인", "C"], ["불량 집계 조회", "C"], ["초·중·종물 검사", "S"], ["성적서·SPC", "S"], ["샘플링 표(AQL)", "S"], ["측정기 연동·8D", "A"]],
+  "entities": [
+    ["inspection_request", "검사 의뢰", "LOT 단위 의뢰, 기준 스냅샷, 판정"],
+    ["inspection_result", "검사 결과", "샘플별 결과와 합부"],
+    ["inspection_result_item", "항목별 측정값", "숫자 측정값, 규격 복사, 자동 합부"],
+    ["qc_disposition", "불합격 처리", "반품·폐기·재작업·특채 1건"]
+  ],
+  "states": [
+    {"entity": "inspection_request.status", "codes": [["REQUESTED", "의뢰"], ["IN_PROGRESS", "검사 중"], ["JUDGED", "판정 완료"], ["CANCELLED", "취소"]]},
+    {"entity": "inspection_request.judgement", "codes": [["PASS", "합격"], ["FAIL", "불합격"], ["CONDITIONAL", "조건부"]]},
+    {"entity": "qc_disposition.status", "codes": [["REQUESTED", "등록"], ["APPROVED", "재작업 승인"], ["COMPLETED", "완료"], ["REJECTED", "반려"], ["CANCELLED", "취소"]]},
+    {"entity": "qc_disposition.disposition", "codes": [["RETURN", "반품"], ["SCRAP", "폐기"], ["REWORK", "재작업"], ["CONCESSION", "특채"]]}
+  ],
+  "functions": [
+    ["QC-F01", "검사 의뢰 생성", "이벤트 구독 자동 생성, 수동·재검사", "C"],
+    ["QC-F02", "검사 결과 입력", "샘플별 측정값, 자동 판정 제안", "C"],
+    ["QC-F03", "판정 확정", "검사자 확정, LOT 상태 반영", "C"],
+    ["QC-F04", "불합격 처리", "반품·폐기·재작업, 부분 수량 분할", "C"],
+    ["QC-F05", "특채 승인", "품질 관리자 승인, LOT 가용 전환", "C"],
+    ["QC-F06", "불량 집계 조회", "PRD 불량 + 검사 결과 집계, 파레토", "C"]
+  ],
+  "rules": [
+    ["BR-QC-01", "검사 대상 설정이 켜진 업무는 의뢰 자동 생성"],
+    ["BR-QC-02", "한 LOT·유형·공정에 진행 중 의뢰는 하나"],
+    ["BR-QC-04", "판정은 의뢰 시점 기준 스냅샷으로 계산"],
+    ["BR-QC-05", "시스템은 제안만, 검사자가 확정 (불합격은 자동 확정 없음)"],
+    ["BR-QC-06", "제안과 다른 판정은 사유, 합격 변경은 상위 권한"],
+    ["BR-QC-07", "판정 확정과 LOT 상태 반영은 같은 트랜잭션"],
+    ["BR-QC-08", "판정 후 수정 불가, 재검사 의뢰로 새 판정"],
+    ["BR-QC-10", "부분 수량 처리는 LOT 분할 후 처리"],
+    ["BR-QC-11", "반품은 입고 LOT, 재작업은 생산 LOT만"],
+    ["BR-QC-12", "특채는 QC_MGR 승인과 사용 조건 필요, 자기 승인 금지"],
+    ["BR-QC-13", "처리 수량 합계는 판정 LOT 수량 이내"],
+    ["BR-QC-14", "측정값은 숫자 그대로, 규격 함께 복사"]
+  ],
+  "configs": [
+    ["qc.auto_judgement_mode", "PROPOSE", "제안만 / 합격 자동 확정 / 제안 없음"],
+    ["qc.no_spec_policy", "MANUAL", "검사기준 없을 때 수동 의뢰 또는 차단"],
+    ["qc.default_sample_size", "1", "기준에 샘플 수 없을 때"],
+    ["qc.override_reason_required", "true", "제안과 다른 판정 시 사유 필수"],
+    ["qc.disposition_confirm_required", "true", "불합격 처리 확정 단계 필요"],
+    ["qc.concession_self_approval", "false", "특채 자기 승인 허용"],
+    ["qc.hold_wip_on_request", "false", "공정검사 의뢰 시 LOT 보류"],
+    ["qc.defect_stats_max_days", "366", "불량 집계 최대 조회 기간"]
+  ],
+  "events": [
+    ["InspectionRequested", "발행", "의뢰 생성 시, 알림·화면 갱신"],
+    ["InspectionJudged", "발행", "판정 확정 시, 2차 SPC·알람"],
+    ["QcDispositionDecided", "발행", "처리 확정·특채 승인, WO 재작업"],
+    ["MaterialReceived", "구독", "INV 입고, 수입검사 의뢰"],
+    ["WipOperationReported", "구독", "PRD 실적 완료, 공정검사 의뢰"],
+    ["ProductionReceived", "구독", "PRD 생산입고, 최종검사 의뢰"],
+    ["WorkOrderCreated", "구독", "WO 재작업 지시, 처리 건 완료"]
+  ],
+  "screens": [
+    ["W-QC-01", "검사 의뢰 목록", "품질"],
+    ["W-QC-02", "검사 결과 입력·판정", "품질"],
+    ["W-QC-03", "불합격 처리", "품질"],
+    ["W-QC-04", "특채 승인함", "품질 관리자"],
+    ["W-QC-05", "불량 집계", "품질·생산"],
+    ["T-QC-01", "검사 결과 입력(태블릿)", "검사원"],
+    ["T-QC-02", "LOT 스캔 검사 의뢰", "검사원·창고"]
+  ],
+  "flows": [
+    {"id": "FLOW-QC-01", "name": "검사 의뢰 자동 생성", "ppt": true,
+     "steps": [
+       {"t": "evt", "title": "이벤트 수신", "detail": "입고·실적·생산입고"},
+       {"t": "dec", "title": "대상·중복?", "no": "QC-E004/E005 또는 건너뜀"},
+       {"t": "proc", "title": "기준 조회", "detail": "APPROVED 최신 버전"},
+       {"t": "proc", "title": "의뢰 채번", "detail": "IR{YYMMDD}-{SEQ:4}"},
+       {"t": "db", "title": "의뢰 저장", "detail": "REQUESTED, 스냅샷"},
+       {"t": "proc", "title": "LOT 보류", "detail": "설정 시 QC_WAIT"},
+       {"t": "evt", "title": "이벤트", "detail": "InspectionRequested"}
+     ]},
+    {"id": "FLOW-QC-02", "name": "결과 입력과 판정 확정", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "결과 입력", "detail": "샘플별 측정값"},
+       {"t": "proc", "title": "판정 제안", "detail": "규격 대비 합부 계산"},
+       {"t": "dec", "title": "필수 입력?", "no": "QC-E007"},
+       {"t": "io", "title": "판정 확정", "detail": "PASS·FAIL·CONDITIONAL"},
+       {"t": "dec", "title": "사유·권한?", "no": "QC-E008 / PLT-E002"},
+       {"t": "db", "title": "LOT 반영", "detail": "applyQcResult"},
+       {"t": "db", "title": "판정 저장", "detail": "JUDGED, 감사로그"},
+       {"t": "evt", "title": "이벤트", "detail": "InspectionJudged"}
+     ]},
+    {"id": "FLOW-QC-03", "name": "불합격 처리", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "처리 등록", "detail": "유형·수량·사유"},
+       {"t": "dec", "title": "수량·유형?", "no": "QC-E010 / QC-E011"},
+       {"t": "proc", "title": "LOT 분할", "detail": "부분 수량이면 자식 LOT"},
+       {"t": "proc", "title": "처리 실행", "detail": "반품·폐기는 INV 호출"},
+       {"t": "db", "title": "상태 갱신", "detail": "COMPLETED 또는 APPROVED"},
+       {"t": "evt", "title": "재작업 이벤트", "detail": "QcDispositionDecided"},
+       {"t": "db", "title": "진행 재계산", "detail": "PARTIAL 또는 DONE"}
+     ]},
+    {"id": "FLOW-QC-04", "name": "특채 승인", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "승인 요청", "detail": "승인함에서 선택"},
+       {"t": "dec", "title": "자기 승인?", "no": "QC-E013"},
+       {"t": "dec", "title": "사용 조건?", "no": "PLT-E011"},
+       {"t": "proc", "title": "LOT 분할", "detail": "부분 수량이면"},
+       {"t": "db", "title": "LOT 가용", "detail": "applyQcResult 특채"},
+       {"t": "db", "title": "처리 완료", "detail": "감사로그 기록"},
+       {"t": "evt", "title": "이벤트", "detail": "QcDispositionDecided"}
+     ]},
+    {"id": "FLOW-QC-05", "name": "불량 집계 조회", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "조건 입력", "detail": "기간·출처·groupBy"},
+       {"t": "dec", "title": "권한·기간?", "no": "PLT-E002"},
+       {"t": "proc", "title": "공정 불량", "detail": "PRD defect_record"},
+       {"t": "proc", "title": "검사 불량", "detail": "검사 결과 항목"},
+       {"t": "proc", "title": "불합격률", "detail": "판정 건수 대비"},
+       {"t": "io", "title": "파레토 응답", "detail": "상위 5개 누적 비율"}
+     ]}
+  ],
+  "open_issues": [
+    ["OI-QC-01", "특채 승인자: 품질팀장 고정 vs 지정 승인자"],
+    ["OI-QC-02", "재작업: 원 지시 공정 추가 vs 재작업 지시"],
+    ["OI-QC-03", "샘플링 표(AQL) 적용 (2차)"],
+    ["OI-QC-05", "출하검사 자동 의뢰 시점 (1차는 수동)"],
+    ["OI-QC-06", "검사 의뢰 상태 이력 테이블 필요 여부"]
+  ]
+}

@@ -361,7 +361,7 @@ PostResult
             initialStatus: qc_on_receipt ? PENDING_QC : AVAILABLE,
             supplierId, supplierLotNo, mfgDate, expiryDate, receivedAt: now,
             ref: {RECEIPT, receiptId, lineId} })                       (LOT-F01, LOT_RM 채번)
-   c. 가변 포장 단위면 LOT 마다 UomService.registerLotMeasure(lot, inputUom, factor = qty ÷ 1, source)
+   c. 가변 포장 단위면 LOT 마다 UomService.registerLotMeasure(lot, inputUom, factor = 그 LOT의 실측 수량 ÷ 포장 1개, source)
    d. RCV TxnLine 생성: +qty, qty2, stock_status = lot.status, location,
       input_uom/input_qty = (PER_PACKAGE 면 1 포장, 아니면 행 입력값)
 3. InventoryService.post(전체 RCV, 새 txn_group_id)
@@ -782,7 +782,7 @@ WHERE s.status = 'CONFIRMED' AND sl.inventory_txn_id IS NULL;
 | INV-E012 | `inv.error.self_approval` | 요청자는 승인할 수 없음 |
 | INV-E013 | `inv.error.material_request_invalid` | 자재 요청이 없거나 불출 가능한 상태가 아님 |
 | INV-E014 | `inv.error.over_issue` | 요청 수량 초과 불출 |
-| INV-E015 | `inv.error.reserved_stock` | 피킹 예약된 재고라 처리 불가 |
+| INV-E015 | `inv.error.reserved_stock` | 피킹 예약된 재고라 처리 불가(이동·조정·불출이 예약 수량을 침범할 때) |
 | INV-E016 | `inv.error.txn_invalid` | 트랜잭션 구성 오류(부호, 짝 불일치, 보조 수량) — 내부 오류 |
 | INV-E017 | `inv.error.lot_in_process` | 공정 단계 LOT은 재고 처리 불가 |
 | INV-E018 | `inv.error.stock_status_mismatch` | 트랜잭션 재고 상태가 LOT 상태와 다름 |

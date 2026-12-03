@@ -1,0 +1,595 @@
+{
+ "part": "WO",
+ "name": "작업지시",
+ "purpose": "작업지시 생성부터 확정·스냅샷·자재 요청·마감까지 관리하고 진척을 제공",
+ "scope": [
+  [
+   "작업지시 생성",
+   "C"
+  ],
+  [
+   "수정·취소",
+   "C"
+  ],
+  [
+   "확정·스냅샷",
+   "C"
+  ],
+  [
+   "확정 해제",
+   "C"
+  ],
+  [
+   "배정",
+   "C"
+  ],
+  [
+   "자재 요청·불출 반영",
+   "C"
+  ],
+  [
+   "보류·재개",
+   "C"
+  ],
+  [
+   "완료·마감",
+   "C"
+  ],
+  [
+   "지시서·런카드 데이터",
+   "C"
+  ],
+  [
+   "현장 작업 목록",
+   "C"
+  ],
+  [
+   "생산계획 전환",
+   "S"
+  ],
+  [
+   "순서 조정·결품 경고",
+   "S"
+  ],
+  [
+   "대체 자재",
+   "S"
+  ],
+  [
+   "자동 스케줄링",
+   "A"
+  ]
+ ],
+ "entities": [
+  [
+   "work_order",
+   "작업지시",
+   "지시 헤더·상태·진척 합계"
+  ],
+  [
+   "wo_operation",
+   "작업지시 공정",
+   "확정 시 라우팅 스냅샷"
+  ],
+  [
+   "wo_material",
+   "작업지시 자재",
+   "확정 시 BOM 스냅샷·소요량"
+  ],
+  [
+   "wo_status_history",
+   "상태 이력",
+   "모든 상태 전이(불변)"
+  ],
+  [
+   "material_request",
+   "자재 요청",
+   "불출 요청 헤더"
+  ],
+  [
+   "material_request_line",
+   "자재 요청 행",
+   "자재별 요청·이행 수량"
+  ]
+ ],
+ "states": [
+  {
+   "entity": "work_order.status",
+   "codes": [
+    [
+     "PLANNED",
+     "계획"
+    ],
+    [
+     "RELEASED",
+     "확정"
+    ],
+    [
+     "IN_PROGRESS",
+     "진행 중"
+    ],
+    [
+     "ON_HOLD",
+     "보류"
+    ],
+    [
+     "COMPLETED",
+     "완료"
+    ],
+    [
+     "CLOSED",
+     "마감"
+    ],
+    [
+     "CANCELLED",
+     "취소"
+    ]
+   ]
+  },
+  {
+   "entity": "wo_operation.status",
+   "codes": [
+    [
+     "WAITING",
+     "대기"
+    ],
+    [
+     "IN_PROGRESS",
+     "진행 중"
+    ],
+    [
+     "COMPLETED",
+     "완료"
+    ]
+   ]
+  },
+  {
+   "entity": "material_request.status",
+   "codes": [
+    [
+     "REQUESTED",
+     "요청"
+    ],
+    [
+     "PARTIAL",
+     "일부 불출"
+    ],
+    [
+     "FULFILLED",
+     "불출 완료"
+    ],
+    [
+     "CANCELLED",
+     "취소"
+    ]
+   ]
+  }
+ ],
+ "functions": [
+  [
+   "WO-F01",
+   "작업지시 생성",
+   "수동·엑셀·ERP·재작업 공통 생성",
+   "C"
+  ],
+  [
+   "WO-F02",
+   "작업지시 수정·취소",
+   "상태별 수정 항목 제한, 취소",
+   "C"
+  ],
+  [
+   "WO-F03",
+   "작업지시 확정",
+   "BOM·라우팅 스냅샷, 소요량, 확정 해제",
+   "C"
+  ],
+  [
+   "WO-F04",
+   "배정",
+   "라인·설비·작업자 배정",
+   "C"
+  ],
+  [
+   "WO-F05",
+   "자재 요청·불출 반영",
+   "요청 생성·취소, StockMoved 반영",
+   "C"
+  ],
+  [
+   "WO-F06",
+   "보류·재개",
+   "사유 필수, 이전 상태로 복귀",
+   "C"
+  ],
+  [
+   "WO-F07",
+   "완료·마감",
+   "자동·수동 완료, 완료 취소, 마감",
+   "C"
+  ],
+  [
+   "WO-F08",
+   "지시서·런카드 데이터",
+   "출력용 데이터 제공(출력은 IF-F05)",
+   "C"
+  ],
+  [
+   "WO-F09",
+   "현장 작업 목록",
+   "라인 단말용 확정·진행 지시 목록",
+   "C"
+  ]
+ ],
+ "rules": [
+  [
+   "BR-WO-01",
+   "작업지시 번호는 사이트 안에서 유일(WO-YYMMDD-nnn)"
+  ],
+  [
+   "BR-WO-02",
+   "지시 수량은 품목 기준 단위로 저장, 입력 원본 보관"
+  ],
+  [
+   "BR-WO-03",
+   "확정 시 승인(APPROVED)·기준일 유효 BOM·라우팅만 사용"
+  ],
+  [
+   "BR-WO-04",
+   "확정 이후 BOM·라우팅 변경은 진행 지시에 무영향"
+  ],
+  [
+   "BR-WO-05",
+   "스냅샷의 마지막 공정은 항상 입고점"
+  ],
+  [
+   "BR-WO-06",
+   "소요량은 BOM 기준수량·로스율 반영, 정수 단위 올림"
+  ],
+  [
+   "BR-WO-07",
+   "작업 기록이 있는 지시는 취소·확정 해제 불가"
+  ],
+  [
+   "BR-WO-08",
+   "보류 중에는 작업 시작·투입·실적 불가(취소는 허용)"
+  ],
+  [
+   "BR-WO-10",
+   "진척 수량은 PRD 서비스 호출로만 변경"
+  ],
+  [
+   "BR-WO-11",
+   "자재 요청 이행 수량은 StockMoved 이벤트로만 변경"
+  ],
+  [
+   "BR-WO-12",
+   "마감된 지시는 실적·투입·취소를 받지 않음"
+  ],
+  [
+   "BR-WO-13",
+   "모든 상태 전이는 사유와 함께 이력에 기록"
+  ]
+ ],
+ "configs": [
+  [
+   "wo.block_release_on_shortage",
+   "false",
+   "재고 부족 시 확정 차단"
+  ],
+  [
+   "wo.snapshot_date_basis",
+   "PLAN_START",
+   "BOM·라우팅 유효 기준일"
+  ],
+  [
+   "wo.allow_unrelease",
+   "true",
+   "확정 해제 허용"
+  ],
+  [
+   "wo.allow_qty_change_after_release",
+   "true",
+   "확정 후 수량 변경 허용"
+  ],
+  [
+   "wo.auto_complete",
+   "true",
+   "목표 도달 시 자동 완료"
+  ],
+  [
+   "wo.auto_material_request_on_release",
+   "false",
+   "확정 시 자재 요청 자동 생성"
+  ],
+  [
+   "wo.close_lineside_stock_check",
+   "WARN",
+   "마감 시 현장 잔량 확인"
+  ],
+  [
+   "wo.rework_auto_release",
+   "false",
+   "재작업 지시 즉시 확정"
+  ]
+ ],
+ "events": [
+  [
+   "WorkOrderCreated",
+   "발행",
+   "생성 시, ERP·현장 목록 구독"
+  ],
+  [
+   "WorkOrderReleased",
+   "발행",
+   "확정 시, PRD LOT 생성·IF 런카드"
+  ],
+  [
+   "WorkOrderStatusChanged",
+   "발행",
+   "상태 전이·수정·배정, ERP 전달"
+  ],
+  [
+   "MaterialRequested",
+   "발행",
+   "자재 요청 시, INV 불출 목록"
+  ],
+  [
+   "MaterialRequestCancelled",
+   "발행",
+   "요청 취소 시, INV 목록 제거"
+  ],
+  [
+   "StockMoved",
+   "구독",
+   "INV 불출 이행 수량 반영"
+  ],
+  [
+   "QcDispositionDecided",
+   "구독",
+   "QC 재작업 결정 시 지시 생성"
+  ]
+ ],
+ "screens": [
+  [
+   "W-WO-01",
+   "작업지시 관리",
+   "생산관리"
+  ],
+  [
+   "W-WO-02",
+   "작업지시 상세",
+   "생산관리, 반장"
+  ],
+  [
+   "W-WO-03",
+   "작업지시 엑셀 업로드",
+   "생산관리"
+  ],
+  [
+   "W-WO-04",
+   "자재 요청",
+   "생산관리, 창고"
+  ],
+  [
+   "W-WO-05",
+   "작업 배정 보드",
+   "생산관리"
+  ],
+  [
+   "T-WO-01",
+   "현장 작업 목록",
+   "작업자, 반장"
+  ],
+  [
+   "T-WO-02",
+   "현장 작업지시 상세",
+   "작업자, 반장"
+  ]
+ ],
+ "flows": [
+  {
+   "id": "FLOW-WO-01",
+   "name": "작업지시 생성",
+   "ppt": true,
+   "steps": [
+    {
+     "t": "io",
+     "title": "생성 요청",
+     "detail": "수동·엑셀·ERP·재작업"
+    },
+    {
+     "t": "proc",
+     "title": "멱등성 확인",
+     "detail": "client_request_id"
+    },
+    {
+     "t": "dec",
+     "title": "품목·수량·라인",
+     "no": "WO-E002/E005/E009"
+    },
+    {
+     "t": "dec",
+     "title": "ERP 중복?",
+     "no": "PLANNED면 갱신 전환"
+    },
+    {
+     "t": "proc",
+     "title": "채번·환산",
+     "detail": "WO-YYMMDD-nnn"
+    },
+    {
+     "t": "db",
+     "title": "지시 저장",
+     "detail": "work_order, 이력"
+    },
+    {
+     "t": "evt",
+     "title": "이벤트",
+     "detail": "WorkOrderCreated"
+    }
+   ]
+  },
+  {
+   "id": "FLOW-WO-02",
+   "name": "작업지시 확정",
+   "ppt": true,
+   "steps": [
+    {
+     "t": "io",
+     "title": "확정 요청",
+     "detail": "생산관리 [확정]"
+    },
+    {
+     "t": "dec",
+     "title": "상태 계획?",
+     "no": "WO-E001"
+    },
+    {
+     "t": "dec",
+     "title": "BOM·라우팅?",
+     "no": "WO-E003/E004"
+    },
+    {
+     "t": "db",
+     "title": "스냅샷 복사",
+     "detail": "공정·자재 스냅샷"
+    },
+    {
+     "t": "proc",
+     "title": "소요량 계산",
+     "detail": "RequirementCalculator"
+    },
+    {
+     "t": "dec",
+     "title": "재고 부족?",
+     "no": "WO-E010 또는 경고"
+    },
+    {
+     "t": "db",
+     "title": "상태 확정",
+     "detail": "RELEASED, 이력"
+    },
+    {
+     "t": "evt",
+     "title": "이벤트",
+     "detail": "WorkOrderReleased"
+    }
+   ]
+  },
+  {
+   "id": "FLOW-WO-03",
+   "name": "자재 요청과 불출 반영",
+   "ppt": true,
+   "steps": [
+    {
+     "t": "io",
+     "title": "요청 입력",
+     "detail": "지시·도착 위치·수량"
+    },
+    {
+     "t": "dec",
+     "title": "지시 상태?",
+     "no": "WO-E012/E001"
+    },
+    {
+     "t": "dec",
+     "title": "소요량 초과?",
+     "no": "409 경고 WO-E013"
+    },
+    {
+     "t": "db",
+     "title": "요청 저장",
+     "detail": "requested_qty 증가"
+    },
+    {
+     "t": "evt",
+     "title": "요청 이벤트",
+     "detail": "MaterialRequested"
+    },
+    {
+     "t": "evt",
+     "title": "불출 수신",
+     "detail": "StockMoved 구독"
+    },
+    {
+     "t": "db",
+     "title": "이행 반영",
+     "detail": "issued_qty·상태 재계산"
+    }
+   ]
+  },
+  {
+   "id": "FLOW-WO-04",
+   "name": "보류·완료·마감",
+   "ppt": true,
+   "steps": [
+    {
+     "t": "io",
+     "title": "상태 변경 요청",
+     "detail": "보류·재개·완료·마감"
+    },
+    {
+     "t": "dec",
+     "title": "전이 가능?",
+     "no": "WO-E001"
+    },
+    {
+     "t": "dec",
+     "title": "작업 중 LOT?",
+     "no": "WO-E015"
+    },
+    {
+     "t": "dec",
+     "title": "현장 잔량?",
+     "no": "WO-E017 (BLOCK)"
+    },
+    {
+     "t": "proc",
+     "title": "요청 자동 취소",
+     "detail": "미이행 자재 요청"
+    },
+    {
+     "t": "db",
+     "title": "상태·이력 저장",
+     "detail": "감사로그 포함"
+    },
+    {
+     "t": "evt",
+     "title": "이벤트",
+     "detail": "WorkOrderStatusChanged"
+    }
+   ]
+  }
+ ],
+ "open_issues": [
+  [
+   "OI-WO-01",
+   "재작업 대상 LOT(ON_HOLD)을 투입 가능하게 만드는 주체"
+  ],
+  [
+   "OI-WO-02",
+   "라인 기본 현장 로케이션을 어디서 정하는가"
+  ],
+  [
+   "OI-WO-03",
+   "마감 취소(CLOSED → COMPLETED)"
+  ],
+  [
+   "OI-WO-04",
+   "한 지시를 여러 라인으로 분할 생산"
+  ],
+  [
+   "OI-WO-05",
+   "MaterialRequestCancelled를 기준 문서 §8에 추가"
+  ],
+  [
+   "OI-WO-06",
+   "대체 자재 적용 시 wo_material 행 추가 방식"
+  ],
+  [
+   "OI-WO-07",
+   "확정 해제 시 스냅샷 삭제 vs 버전 보관"
+  ]
+ ]
+}

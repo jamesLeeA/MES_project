@@ -1,0 +1,134 @@
+{
+  "part": "PLT",
+  "name": "플랫폼 공통",
+  "purpose": "테넌트 격리·권한·다국어·설정·채번·이벤트·멱등성 등 전 파트 공통 실행 틀 제공",
+  "scope": [
+    ["테넌트·사이트", "C"], ["사용자·권한", "C"], ["로그인·작업자 언어", "C"], ["공통코드", "C"],
+    ["다국어", "C"], ["설정", "C"], ["채번", "C"], ["감사로그", "C"],
+    ["이벤트 발행기", "C"], ["멱등성", "C"], ["알림 센터", "S"], ["브로커 연동", "S"], ["SSO", "A"]
+  ],
+  "entities": [
+    ["tenant", "고객사", "회사 코드, 기본 언어·시간대"],
+    ["site", "공장", "시간대(IANA), 기본 언어"],
+    ["app_user", "사용자", "로그인 ID, 비밀번호 해시, 잠금"],
+    ["role / permission", "역할·권한", "기본 역할 10종, 권한 코드"],
+    ["user_role / user_site", "사용자 매핑", "부여 역할, 허용 사이트"],
+    ["code_group / code_value", "공통코드", "사유 코드 등 단순 코드"],
+    ["i18n_text / i18n_message_override", "다국어", "데이터 번역, 문구 덮어쓰기"],
+    ["config_value", "설정", "SYSTEM·TENANT·SITE·ITEM_SITE"],
+    ["numbering_rule / numbering_sequence", "채번", "패턴·초기화, 일련번호"],
+    ["audit_log", "감사로그", "변경 전·후, 추가만"],
+    ["client_request_log", "멱등성", "요청 ID별 저장 응답"],
+    ["outbox_event / outbox_delivery", "이벤트", "이벤트, 구독자별 전달 상태"]
+  ],
+  "states": [
+    {"entity": "outbox_delivery.status", "codes": [["PENDING", "전달 대기"], ["DONE", "완료"], ["FAILED", "실패"]]},
+    {"entity": "config_value.scope", "codes": [["SYSTEM", "시스템"], ["TENANT", "고객사"], ["SITE", "공장"], ["ITEM_SITE", "품목·공장"]]},
+    {"entity": "numbering_rule.reset_policy", "codes": [["DAILY", "일"], ["MONTHLY", "월"], ["YEARLY", "연"], ["NONE", "없음"], ["PARENT", "부모별"]]}
+  ],
+  "functions": [
+    ["PLT-F01", "테넌트·사이트 관리", "고객사 생성 시 기본 역할 복사, 공장 등록", "C"],
+    ["PLT-F02", "사용자·역할·권한", "역할-권한 매핑, 사용자 역할·사이트 지정", "C"],
+    ["PLT-F03", "로그인·세션", "로그인, 사이트 선택, 사원증 작업자 언어", "C"],
+    ["PLT-F04", "공통코드", "시스템 그룹 + 테넌트 값, 번역", "C"],
+    ["PLT-F05", "다국어 텍스트", "데이터 번역, 문구 덮어쓰기, 언어 대체", "C"],
+    ["PLT-F06", "설정", "범위 우선순위로 값 조회·저장", "C"],
+    ["PLT-F07", "채번 서비스", "토큰 패턴, 초기화 주기, 건너뜀 없음", "C"],
+    ["PLT-F08", "감사로그 조회", "변경 전·후·사유 기록과 조회", "C"],
+    ["PLT-F09", "이벤트 발행기", "outbox 구독자별 전달, 재시도·실패 목록", "C"],
+    ["PLT-F10", "멱등성 처리", "같은 요청 ID 재전송 시 저장 응답 반환", "C"]
+  ],
+  "rules": [
+    ["BR-PLT-01", "테넌트 데이터는 app.tenant_id 설정된 트랜잭션에서만 (RLS)"],
+    ["BR-PLT-02", "허용 사이트(user_site) 데이터만 처리"],
+    ["BR-PLT-03", "쓰기 API는 client_request_id 필수, 재요청은 저장 응답"],
+    ["BR-PLT-04", "한 요청 = 한 트랜잭션, 외부 호출은 커밋 후"],
+    ["BR-PLT-05", "잠금 순서 고정, 대기 5초 초과 시 PLT-E014"],
+    ["BR-PLT-06", "번호는 NumberingService로만, 롤백 시 되돌림"],
+    ["BR-PLT-08", "이벤트는 같은 트랜잭션에 outbox 기록"],
+    ["BR-PLT-09", "감사로그·이벤트는 수정 금지 (트리거)"],
+    ["BR-PLT-10", "시스템 공통 행은 테넌트가 수정 불가"],
+    ["BR-PLT-11", "로그인 5회 실패 시 15분 잠금"],
+    ["BR-PLT-13", "설정: ITEM_SITE > SITE > TENANT > SYSTEM"],
+    ["BR-PLT-14", "업무 일자·날짜 토큰은 사이트 시간대 기준"]
+  ],
+  "configs": [
+    ["plt.terminal_token_hours", "14", "단말 토큰 유효 시간"],
+    ["plt.require_worker_scan", "true", "공용 단말 작업자 식별 필수"],
+    ["plt.login_max_failures", "5", "연속 로그인 실패 허용"],
+    ["plt.login_lock_minutes", "15", "계정 잠금 시간(분)"],
+    ["plt.lock_timeout_ms", "5000", "잠금 대기 제한"],
+    ["plt.idempotency_retention_days", "7", "멱등성 기록 보관 일수"],
+    ["plt.outbox_max_attempts", "10", "이벤트 전달 최대 시도"],
+    ["plt.audit_retention_days", "0", "감사로그 보관(0=무기한)"]
+  ],
+  "events": [
+    ["(모든 파트 이벤트)", "전달", "outbox로 구독자에게 최소 1회 전달"]
+  ],
+  "screens": [
+    ["W-PLT-03", "사용자 관리", "고객사 관리자"],
+    ["W-PLT-04", "역할·권한", "고객사 관리자"],
+    ["W-PLT-06", "다국어", "기준정보 담당"],
+    ["W-PLT-07", "설정", "고객사 관리자"],
+    ["W-PLT-08", "채번 규칙", "고객사 관리자"],
+    ["W-PLT-09", "감사로그", "고객사 관리자"],
+    ["W-PLT-10", "이벤트 전달 모니터", "고객사 관리자"],
+    ["T-PLT-02", "작업자 식별", "작업자"]
+  ],
+  "flows": [
+    {"id": "FLOW-PLT-01", "name": "공통 요청 처리 파이프라인", "ppt": false,
+     "steps": [
+       {"t": "io", "title": "쓰기 요청", "detail": "토큰·X-Site-Id·요청 ID"},
+       {"t": "dec", "title": "인증·권한?", "no": "PLT-E001/E002/E003"},
+       {"t": "dec", "title": "처리된 ID?", "no": "새 요청으로 처리"},
+       {"t": "proc", "title": "환산·검증", "detail": "기준 단위, 업무 규칙"},
+       {"t": "proc", "title": "잠금·처리", "detail": "고정 순서, 재확인"},
+       {"t": "db", "title": "outbox·커밋", "detail": "이벤트·응답 저장"},
+       {"t": "io", "title": "응답", "detail": "커밋 후 작업 실행"}
+     ]},
+    {"id": "FLOW-PLT-02", "name": "동시성·재전송", "ppt": false,
+     "steps": [
+       {"t": "io", "title": "재전송", "detail": "같은 client_request_id"},
+       {"t": "dec", "title": "기록 있음?", "no": "새로 처리"},
+       {"t": "dec", "title": "내용 같음?", "no": "PLT-E016"},
+       {"t": "io", "title": "저장 응답", "detail": "Idempotent-Replay"},
+       {"t": "proc", "title": "고정 순서 잠금", "detail": "WO→LOT→잔량→채번"},
+       {"t": "err", "title": "대기 초과", "detail": "PLT-E014, 단말 재전송"}
+     ]},
+    {"id": "FLOW-PLT-03", "name": "이벤트 발행(Outbox)", "ppt": false,
+     "steps": [
+       {"t": "db", "title": "이벤트 기록", "detail": "업무와 같은 트랜잭션"},
+       {"t": "proc", "title": "전달 조회", "detail": "SKIP LOCKED, 순서 보장"},
+       {"t": "evt", "title": "구독자 처리", "detail": "성공 시 DONE 함께 커밋"},
+       {"t": "dec", "title": "성공?", "no": "백오프 후 재시도"},
+       {"t": "err", "title": "실패 목록", "detail": "10회 초과 FAILED"},
+       {"t": "proc", "title": "재처리", "detail": "관리자 W-PLT-10"}
+     ]},
+    {"id": "FLOW-PLT-04", "name": "채번 처리", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "번호 요청", "detail": "next(target, ctx)"},
+       {"t": "dec", "title": "규칙 있음?", "no": "PLT-E020"},
+       {"t": "proc", "title": "토큰 채움", "detail": "사이트 현지 날짜 기준"},
+       {"t": "proc", "title": "범위 키", "detail": "초기화 주기+가변 토큰"},
+       {"t": "db", "title": "시퀀스 +1", "detail": "UPSERT 행 잠금"},
+       {"t": "dec", "title": "자릿수 안?", "no": "PLT-E023"},
+       {"t": "io", "title": "번호 반환", "detail": "예 R261201-0001"}
+     ]},
+    {"id": "FLOW-PLT-05", "name": "로그인·사이트 선택", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "로그인", "detail": "회사 코드·ID·비밀번호"},
+       {"t": "dec", "title": "인증 성공?", "no": "PLT-E001, 실패 누적"},
+       {"t": "db", "title": "토큰 발급", "detail": "감사로그 LOGIN"},
+       {"t": "dec", "title": "사이트 여러 개?", "no": "자동 선택"},
+       {"t": "io", "title": "사이트 선택", "detail": "X-Site-Id 저장"},
+       {"t": "proc", "title": "사원증 스캔", "detail": "공용 단말 작업자 식별"},
+       {"t": "proc", "title": "언어 적용", "detail": "작업자→사용자→사이트"}
+     ]}
+  ],
+  "open_issues": [
+    ["OI-PLT-01", "일련번호 사이트별 규칙과 기본 패턴({SITE} 없음) 충돌"],
+    ["OI-PLT-02", "outbox_delivery 테이블 §5 소유 목록 추가 필요"],
+    ["OI-PLT-03", "config_value scope_id 대신 site_id·item_id 사용"],
+    ["OI-PLT-04", "작업자 식별 방식(사원증·RFID) 결정 D-FLD-07"]
+  ]
+}

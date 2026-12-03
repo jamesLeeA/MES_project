@@ -176,7 +176,7 @@ REQUESTED → PRINTED / FAILED / CANCELLED (LOT 라벨의 `lot_label_print.statu
 3. 최대 행 수 `if.max_rows`(기본 5,000) → IF-E004
 4. `interface_job` INSERT (QUEUED, 요청자·옵션·파일 참조)
 5. 행 해석: 각 행을 `Map<컬럼, 문자열>`로 만들고 빈 행 건너뜀. 참조는 **코드**로 받는다(`item_code` 등)
-6. **dryRun 단계**: `importRows(..., dryRun = true)`를 호출해 전체 행을 검증만 한다. 오류가 있고 `commitUnit = ALL`이면 여기서 중단(FAILED)
+6. **dryRun 단계**: `importRows(..., dryRun = true)`를 호출해 전체 행을 검증만 한다. 행 검증 실패는 `interface_job_error`에 **IF-E010**으로 기록하고 소유 파트의 원 오류 코드는 메시지에 남긴다. 오류가 있고 `commitUnit = ALL`이면 여기서 중단(FAILED)
 7. 저장 단계: 소유 파트 서비스 호출. `commitUnit = ROW`(기본)이면 행마다(문서 단위 대상은 묶음마다) 커밋, `ALL`이면 하나의 트랜잭션
 8. 행 오류를 `interface_job_error`에 저장(행 번호, 컬럼, 오류 코드, 메시지(번역), 원본 행)
 9. 결과 계산 → `status` 확정(§5.1). 오류 행을 표시한 결과 엑셀(`errorFileUrl`) 생성
@@ -202,7 +202,7 @@ REQUESTED → PRINTED / FAILED / CANCELLED (LOT 라벨의 `lot_label_print.statu
 
 **처리**
 1. 대상 파트의 조회 서비스를 **같은 조회 조건**으로 호출(화면에서 본 것과 같은 결과). 권한·공장 범위도 같다.
-2. 최대 행 수 `if.export_max_rows`(기본 100,000) 초과 → IF-E005. 이상이면 비동기로 처리해 파일 링크를 준다.
+2. 행 수가 `if.export_max_rows`(기본 100,000)를 넘으면 IF-E005. `if.async_threshold`(기본 500)를 넘고 `export_max_rows` 이하이면 비동기로 처리해 파일 링크를 준다.
 3. 컬럼 머리글은 요청 언어로 번역한다. 수량은 숫자 셀, 단위는 별도 컬럼. 날짜는 사이트 시간대의 날짜.
 4. 업로드 양식은 `label`(필수 `*` 표시), 입력 예시 1행, 허용 값 목록 시트를 포함한다. 양식 정의는 각 파트가 `ImportTemplateProvider`로 제공(MD는 `GET /md/import-templates`).
 
@@ -497,7 +497,7 @@ REQUESTED → PRINTED / FAILED / CANCELLED (LOT 라벨의 `lot_label_print.statu
 | IF-E010 | `if.error.row_invalid` | 행 검증 실패(상세는 행 오류의 원 오류 코드) |
 | IF-E011 | `if.error.job_not_retryable` | 재처리할 수 없는 작업 |
 | IF-E020 | `if.error.api_key_invalid` | API 키가 없거나 틀림 |
-| IF-E021 | `if.error.api_key_expired` | 만료·폐기된 키 |
+| IF-E021 | `if.error.api_key_expired` | 만료·폐기·비활성 키 |
 | IF-E022 | `if.error.api_scope_denied` | scope 밖 API |
 | IF-E023 | `if.error.api_ip_denied` | 허용 IP가 아님 |
 | IF-E024 | `if.error.api_client_duplicated` | 같은 클라이언트 코드 |

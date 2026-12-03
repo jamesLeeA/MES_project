@@ -1,0 +1,142 @@
+{
+  "part": "IF",
+  "name": "연동·출력",
+  "purpose": "엑셀·ERP·프린터·외부 API 등 밖과 주고받는 모든 것을 맡고, 외부 장애가 현장 작업을 막지 않게 한다",
+  "scope": [["엑셀 업로드", "C"], ["엑셀 다운로드", "C"], ["ERP 수신", "C"], ["ERP 송신", "C"], ["라벨·문서 출력", "C"], ["외부 API 키", "C"], ["ERP 어댑터 추가", "S"], ["저울·계측기 연동", "S"], ["알림·성적서 출력", "S"], ["설비(PLC) 연동", "A"]],
+  "entities": [
+    ["interface_job", "연동 작업", "엑셀·ERP 실행 기록과 건수"],
+    ["interface_job_error", "행 오류", "행 번호·컬럼·오류 코드"],
+    ["erp_inbound_message", "ERP 수신 기록", "messageKey 중복 방지"],
+    ["erp_outbound", "ERP 송신 레코드", "전송 상태·재시도·순서 키"],
+    ["label_template", "라벨 템플릿", "ZPL·PDF 양식과 변수"],
+    ["printer", "프린터", "연결 방식·기본 프린터"],
+    ["print_job", "출력 작업", "LOT 라벨 외 출력 요청"],
+    ["api_client", "외부 API 키", "해시 저장, 범위·IP 제한"]
+  ],
+  "states": [
+    {"entity": "interface_job.status", "codes": [["QUEUED", "대기"], ["RUNNING", "처리 중"], ["SUCCESS", "성공"], ["PARTIAL", "일부 실패"], ["FAILED", "실패"]]},
+    {"entity": "erp_outbound.status", "codes": [["PENDING", "전송 대기"], ["SENT", "전송 성공"], ["FAILED", "한도 초과"], ["SKIPPED", "송신 제외"]]},
+    {"entity": "print_job.status", "codes": [["REQUESTED", "요청"], ["PRINTED", "출력 완료"], ["FAILED", "실패"], ["CANCELLED", "취소"]]}
+  ],
+  "functions": [
+    ["IF-F01", "엑셀 업로드 공통", "양식 검증, 전체 행 검증 후 저장, 오류 파일", "C"],
+    ["IF-F02", "엑셀 다운로드 공통", "화면 조건 그대로 내려받기, 업로드 양식", "C"],
+    ["IF-F03", "ERP 수신", "REST·파일, messageKey 중복 방지", "C"],
+    ["IF-F04", "ERP 송신", "이벤트→송신 레코드→전송·재시도", "C"],
+    ["IF-F05", "라벨·문서 출력", "템플릿·프린터, 자동·수동·재출력", "C"],
+    ["IF-F06", "외부 API 키 관리", "발급·교체·폐기, scope 제한", "C"]
+  ],
+  "rules": [
+    ["BR-IF-01", "다른 파트 테이블에 직접 쓰지 않고 서비스 호출"],
+    ["BR-IF-02", "외부 호출은 업무 트랜잭션 밖(구독 처리)"],
+    ["BR-IF-03", "엑셀·ERP 수신도 화면과 같은 서비스·권한·검증"],
+    ["BR-IF-04", "업로드는 전체 행 검증(dryRun) 후 저장"],
+    ["BR-IF-05", "같은 messageKey 수신은 한 번만 처리"],
+    ["BR-IF-06", "송신 messageKey 고유, 같은 키는 같은 내용"],
+    ["BR-IF-07", "erp_outbound는 event_id+target당 한 건"],
+    ["BR-IF-08", "같은 작업지시·LOT 송신은 순서 보장"],
+    ["BR-IF-09", "라벨 바코드 값은 LOT 번호"],
+    ["BR-IF-10", "출력 실패는 업무를 되돌리지 않고 재출력 가능"],
+    ["BR-IF-11", "API 키 원문 미저장, 발급 때 1회만 표시"],
+    ["BR-IF-14", "재처리는 실패 행만, 성공 행은 그대로"]
+  ],
+  "configs": [
+    ["if.max_rows", "5000", "업로드 최대 행 수"],
+    ["if.async_threshold", "500", "초과하면 비동기 처리"],
+    ["if.erp_adapter", "GENERIC_FILE", "사용 ERP 어댑터"],
+    ["if.erp_outbound_enabled", "false", "ERP 송신 사용"],
+    ["if.erp_max_attempts", "10", "송신 재시도 횟수"],
+    ["if.erp_strict_order", "true", "같은 키 송신 순서 보장"],
+    ["if.print_timeout_sec", "10", "프린터 전송 제한 시간"],
+    ["if.api_key_grace_hours", "24", "API 키 교체 유예 시간"]
+  ],
+  "events": [
+    ["InterfaceJobFailed", "발행", "연동·송신 실패, 운영 알림"],
+    ["LabelPrintRequested", "구독", "LOT 라벨·런카드 출력"],
+    ["WorkOrderReleased", "구독", "런카드 자동 출력 설정 시"],
+    ["MaterialReceived", "구독", "ERP 입고 송신 레코드"],
+    ["WipOperationReported", "구독", "ERP 공정 실적 송신"],
+    ["ProductionReceived", "구독", "ERP 생산입고 송신"],
+    ["ShipmentConfirmed", "구독", "ERP 출하 송신"],
+    ["WorkOrderStatusChanged", "구독", "ERP 작업지시 상태 송신"]
+  ],
+  "screens": [
+    ["W-IF-01", "엑셀 업로드", "담당자"],
+    ["W-IF-02", "연동 작업 이력", "관리자"],
+    ["W-IF-03", "ERP 수신", "관리자"],
+    ["W-IF-04", "ERP 송신 현황", "관리자"],
+    ["W-IF-05", "라벨 템플릿·프린터", "관리자"],
+    ["W-IF-06", "외부 API 키", "관리자"],
+    ["T-IF-01", "라벨 출력(현장)", "창고·작업자"]
+  ],
+  "flows": [
+    {"id": "FLOW-IF-01", "name": "엑셀 업로드", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "파일 업로드", "detail": "target·mode·옵션"},
+       {"t": "dec", "title": "형식·양식?", "no": "IF-E001/E002/E003/E004"},
+       {"t": "db", "title": "작업 기록", "detail": "interface_job QUEUED"},
+       {"t": "proc", "title": "전체 검증", "detail": "dryRun 행 검증"},
+       {"t": "dec", "title": "오류·ALL?", "no": "저장 없이 FAILED"},
+       {"t": "proc", "title": "서비스 저장", "detail": "소유 파트 서비스 호출"},
+       {"t": "db", "title": "행 오류 저장", "detail": "interface_job_error"},
+       {"t": "io", "title": "오류 파일", "detail": "SUCCESS·PARTIAL·FAILED"}
+     ]},
+    {"id": "FLOW-IF-02", "name": "엑셀 다운로드와 양식", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "다운로드 요청", "detail": "target·조회 조건"},
+       {"t": "dec", "title": "권한·대상?", "no": "PLT-E002 / IF-E006"},
+       {"t": "proc", "title": "조회 서비스", "detail": "화면과 같은 조건"},
+       {"t": "dec", "title": "행 수 한도?", "no": "IF-E005"},
+       {"t": "proc", "title": "파일 생성", "detail": "머리글 번역, 숫자 셀"},
+       {"t": "io", "title": "파일 응답", "detail": "대용량은 jobId"}
+     ]},
+    {"id": "FLOW-IF-03", "name": "ERP 수신", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "메시지 수신", "detail": "REST 또는 파일"},
+       {"t": "dec", "title": "인증·scope?", "no": "IF-E020"},
+       {"t": "proc", "title": "표준 변환", "detail": "Adapter.parseInbound"},
+       {"t": "dec", "title": "이미 처리?", "no": "저장된 응답 반환"},
+       {"t": "proc", "title": "서비스 호출", "detail": "품목·작업지시·출하"},
+       {"t": "db", "title": "수신 기록", "detail": "erp_inbound_message"},
+       {"t": "io", "title": "결과 응답", "detail": "메시지별 OK·ERROR"}
+     ]},
+    {"id": "FLOW-IF-04", "name": "ERP 송신", "ppt": true,
+     "steps": [
+       {"t": "evt", "title": "이벤트 구독", "detail": "업무 이벤트 8종"},
+       {"t": "dec", "title": "송신 설정?", "no": "SKIPPED 기록"},
+       {"t": "proc", "title": "메시지 구성", "detail": "Adapter.buildOutbound"},
+       {"t": "db", "title": "송신 레코드", "detail": "erp_outbound PENDING"},
+       {"t": "proc", "title": "전송 작업", "detail": "순서 보장, 주기 실행"},
+       {"t": "dec", "title": "전송 성공?", "no": "재시도, 한도 초과 FAILED"},
+       {"t": "db", "title": "상태 반영", "detail": "SENT 또는 백오프"},
+       {"t": "evt", "title": "실패 알림", "detail": "InterfaceJobFailed"}
+     ]},
+    {"id": "FLOW-IF-05", "name": "라벨 출력", "ppt": true,
+     "steps": [
+       {"t": "evt", "title": "출력 요청", "detail": "LabelPrintRequested"},
+       {"t": "dec", "title": "양식·프린터?", "no": "IF-E030 / IF-E031"},
+       {"t": "proc", "title": "데이터 수집", "detail": "LotQuery.labelData"},
+       {"t": "proc", "title": "렌더링", "detail": "ZPL 또는 PDF"},
+       {"t": "proc", "title": "프린터 전송", "detail": "TCP 9100, 타임아웃"},
+       {"t": "dec", "title": "전송 성공?", "no": "IF-E032 재출력 가능"},
+       {"t": "db", "title": "결과 반영", "detail": "recordPrintResult"}
+     ]},
+    {"id": "FLOW-IF-06", "name": "외부 API 키 발급·인증", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "키 발급 요청", "detail": "scope·IP·만료일"},
+       {"t": "dec", "title": "코드 중복?", "no": "IF-E024"},
+       {"t": "db", "title": "해시 저장", "detail": "원문은 1회만 표시"},
+       {"t": "io", "title": "API 호출", "detail": "X-Api-Key 헤더"},
+       {"t": "dec", "title": "키·만료?", "no": "IF-E020 / IF-E021"},
+       {"t": "dec", "title": "IP·scope?", "no": "IF-E023 / IF-E022"},
+       {"t": "proc", "title": "파이프라인", "detail": "api:{code} 사용자"}
+     ]}
+  ],
+  "open_issues": [
+    ["OI-IF-01", "추가 테이블 3종을 03 전체 운영명세서 §5에 반영"],
+    ["OI-IF-02", "1차 ERP 송신: 파일(CSV) vs REST"],
+    ["OI-IF-03", "실적 송신 단위: 보고마다 vs 공정 완료 시"],
+    ["OI-IF-04", "업로드 원본 파일 저장소 결정"],
+    ["OI-IF-07", "클라우드 배포 시 프린터 출력 에이전트"]
+  ]
+}

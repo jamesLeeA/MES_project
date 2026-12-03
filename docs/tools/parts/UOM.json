@@ -1,0 +1,117 @@
+{
+  "part": "UOM",
+  "name": "단위",
+  "purpose": "업종별로 다른 단위를 기준 단위로 저장하고 환산·이중 단위·소요량을 계산한다.",
+  "scope": [
+    ["단위 마스터", "C"], ["품목 단위·환산", "C"], ["LOT 실측 환산", "C"],
+    ["환산 서비스", "C"], ["이중 단위 검사", "C"], ["소요량 계산 지원", "C"],
+    ["기준정보 단위 검증", "C"], ["저울·계측기 입력", "S"], ["고객사 단위 별칭", "S"],
+    ["파생 환산 플러그인", "A"], ["함량 보정 투입량", "A"]
+  ],
+  "entities": [
+    ["uom_dimension", "단위 차원", "개수·질량·길이 등 9종, 시스템 고정"],
+    ["uom", "단위 마스터", "시스템 표준 + 고객사 단위"],
+    ["item_uom", "품목 단위", "품목별 환산 계수·용도·유효기간"],
+    ["lot_uom_measure", "LOT 실측 환산", "LOT별 실측 계수 (1 ROLL = 98.5 M)"]
+  ],
+  "states": [
+    {"entity": "uom.is_active", "codes": [["ACTIVE", "활성"], ["INACTIVE", "비활성"]]},
+    {"entity": "item_uom.valid_to", "codes": [["VALID", "유효 행"], ["CLOSED", "기간 종료"]]}
+  ],
+  "functions": [
+    ["UOM-F01", "단위 마스터", "차원·표준 단위, 고객사 단위 추가", "C"],
+    ["UOM-F02", "품목 단위·환산", "품목별 계수, 용도, 포장 계층", "C"],
+    ["UOM-F03", "LOT 실측 환산", "ROLL·COIL 등 LOT별 실측 기록", "C"],
+    ["UOM-F04", "환산 서비스", "toBase·convert·반올림·용도 검사", "C"],
+    ["UOM-F05", "이중 단위 검사", "보조 수량 편차 검사, 비례 계산", "C"],
+    ["UOM-F06", "소요량 계산 지원", "BOM 소요량 계산, 정수 단위 올림", "C"],
+    ["UOM-F07", "기준정보 단위 검증", "MD 저장 시 단위 검증 SPI 구현", "C"]
+  ],
+  "rules": [
+    ["BR-UOM-01", "모든 재고·실적 수량은 품목 기준 단위로 저장"],
+    ["BR-UOM-02", "시스템 표준 단위는 고객사가 수정·삭제 불가"],
+    ["BR-UOM-03", "품목 기준 단위는 포장(PACKAGE) 차원 불가"],
+    ["BR-UOM-04", "재고·미결 문서가 있으면 기준 단위 변경 불가"],
+    ["BR-UOM-05", "품목별 환산은 기준 단위 방향 한 방향만 저장"],
+    ["BR-UOM-06", "가변 단위 입력은 LOT 실측 환산이 있어야 함"],
+    ["BR-UOM-07", "반올림은 저장 시와 표시 시에만 한다"],
+    ["BR-UOM-08", "이중 단위 품목 재고 변동은 보조 수량 필요"],
+    ["BR-UOM-09", "잔량 0이면 보조 수량도 0으로 정리"],
+    ["BR-UOM-10", "입수 변경은 유효기간 둔 새 행으로 추가"],
+    ["BR-UOM-14", "정수 단위는 소수 입력 불가, 소요량만 올림"],
+    ["BR-UOM-15", "BOM 라인 단위는 가변 단위 불가"]
+  ],
+  "configs": [
+    ["uom.industry_profile", "없음", "초기 시드 업종 프로파일"],
+    ["uom.qty_compare_epsilon", "0.000001", "수량 합계 비교 허용 오차"],
+    ["uom.requirement_round_integer", "CEIL", "정수 단위 소요량 정수화 방식"],
+    ["uom.catch_weight_check", "WARN", "보조 수량 누락·편차 OFF/WARN/BLOCK"],
+    ["uom.display_mixed_pack", "true", "2 PLT 5 BOX 5 EA 혼합 표시"],
+    ["uom.standard_temperature", "15", "정유 표준 온도(°C)"]
+  ],
+  "events": [
+    ["(없음)", "발행", "UOM은 도메인 이벤트를 발행하지 않음"],
+    ["(없음)", "구독", "다른 파트가 서비스를 동기 호출함"]
+  ],
+  "screens": [
+    ["W-UOM-01", "단위 마스터", "고객사 관리자"],
+    ["W-UOM-02", "품목 단위·환산", "기준정보 담당"],
+    ["W-UOM-03", "LOT 실측 환산", "창고, 품질"],
+    ["W-UOM-04", "환산 계산기", "전체"]
+  ],
+  "flows": [
+    {"id": "FLOW-UOM-01", "name": "수량 입력 → 기준 단위 저장", "ppt": false,
+     "steps": [
+       {"t": "io", "title": "수량 입력", "detail": "값 + 단위 수신"},
+       {"t": "dec", "title": "정수 단위?", "no": "UOM-E003"},
+       {"t": "dec", "title": "용도 허용?", "no": "UOM-E008"},
+       {"t": "proc", "title": "기준 단위 환산", "detail": "toBase"},
+       {"t": "db", "title": "저장", "detail": "기준 수량 + 입력 원본"}
+     ]},
+    {"id": "FLOW-UOM-02", "name": "환산 해석", "ppt": false,
+     "steps": [
+       {"t": "io", "title": "환산 요청", "detail": "수량·대상 단위"},
+       {"t": "proc", "title": "LOT 실측", "detail": "lot_uom_measure"},
+       {"t": "proc", "title": "품목 환산", "detail": "item_uom"},
+       {"t": "proc", "title": "공통·경유", "detail": "차원 dim_factor"},
+       {"t": "dec", "title": "파생 환산", "no": "UOM-E001"}
+     ]},
+    {"id": "FLOW-UOM-03", "name": "이중 단위(보조 수량) 처리", "ppt": false,
+     "steps": [
+       {"t": "io", "title": "기준 수량 입력", "detail": "보조 수량 선택"},
+       {"t": "dec", "title": "보조 수량 있음?", "no": "UOM-E015"},
+       {"t": "proc", "title": "편차 계산", "detail": "기대 비율 대비"},
+       {"t": "dec", "title": "허용 편차?", "no": "UOM-E006"},
+       {"t": "db", "title": "수량 저장", "detail": "잔량 0이면 0 정리"}
+     ]},
+    {"id": "FLOW-UOM-04", "name": "BOM 소요량 계산", "ppt": false,
+     "steps": [
+       {"t": "io", "title": "상위 수량", "detail": "BOM 라인 입력"},
+       {"t": "proc", "title": "라인 소요량", "detail": "기준수량·손실률 반영"},
+       {"t": "proc", "title": "자재 단위 환산", "detail": "convert"},
+       {"t": "proc", "title": "정수화", "detail": "정수 단위 CEIL"},
+       {"t": "io", "title": "결과 반환", "detail": "issueQty"}
+     ]},
+    {"id": "FLOW-UOM-05", "name": "단위 등록·기준정보 검증", "ppt": true,
+     "steps": [
+       {"t": "io", "title": "단위 등록", "detail": "품목 단위·LOT 실측"},
+       {"t": "dec", "title": "계수 규칙?", "no": "UOM-E013"},
+       {"t": "db", "title": "환산 저장", "detail": "item_uom, lot 실측"},
+       {"t": "evt", "title": "MD 저장 훅", "detail": "품목·BOM·라우팅"},
+       {"t": "dec", "title": "단위 존재·차원?", "no": "UOM-E009 / UOM-E010"},
+       {"t": "dec", "title": "기준 단위 잠금?", "no": "UOM-E007"},
+       {"t": "io", "title": "검증 결과", "detail": "행별 오류 목록 반환"}
+     ]}
+  ],
+  "open_issues": [
+    ["OI-UOM-01", "포장 단위 국제 코드(Rec 20/21) 선택"],
+    ["OI-UOM-02", "고객사별 단위 코드 별칭 허용 방식"],
+    ["OI-UOM-03", "기준 단위를 사이트별로 다르게 둘지"],
+    ["OI-UOM-04", "정유 질량 기준(공기 중/진공 중)"],
+    ["OI-UOM-05", "함량(PCT) 보정 투입량 계산"],
+    ["OI-UOM-06", "환산 계수 변경 후 과거 보고서 재계산 기준"],
+    ["OI-UOM-07", "시간 단위를 같은 단위 마스터로 관리"],
+    ["OI-UOM-08", "시스템 단위를 고객사별로 숨기는 방법"],
+    ["OI-UOM-09", "cw_tolerance_pct 표기와 rate 규칙 불일치"]
+  ]
+}
