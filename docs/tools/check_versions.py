@@ -6,6 +6,7 @@
  2. 01~05: versions.json 의 버전 이름으로 된 PPT 파일이 있고, 같은 문서의 옛 버전 PPT 는 남아 있지 않음
  3. 파트 문서(SPEC-*, FLOW-*): 헤더 버전 == 변경 이력의 마지막 버전, 변경 이력이 있음
  4. docs/README.md 의 PPT 링크가 모두 실제 파일을 가리킴
+ 5. 모든 Markdown 의 파일 링크(.pptx/.md/.sql/.cnf)가 실제 파일을 가리킴
 """
 import json, re, sys
 from pathlib import Path
@@ -54,6 +55,14 @@ readme = (DOCS / "README.md").read_text(encoding="utf-8")
 for m in re.finditer(r"\]\((\./[^)]+\.pptx)\)", readme):
     if not (DOCS / m.group(1)).exists():
         errs.append(f"README 링크 깨짐: {m.group(1)}")
+
+# 5. 모든 Markdown 의 파일 링크(.pptx/.md/.sql/.cnf)가 실제 파일을 가리키는지
+for md in sorted(DOCS.rglob("*.md")):
+    if "_archive" in md.parts:
+        continue
+    for m in re.finditer(r"\]\((?!http|#)([^)#\s]+\.(?:md|pptx|sql|cnf))(#[^)]*)?\)", md.read_text(encoding="utf-8")):
+        if not (md.parent / m.group(1)).resolve().exists():
+            errs.append(f"{md.relative_to(DOCS)}: 깨진 링크 {m.group(1)}")
 
 if errs:
     print("버전 점검 실패:")

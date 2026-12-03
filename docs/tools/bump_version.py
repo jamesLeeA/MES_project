@@ -56,6 +56,13 @@ def main():
         o_dir = oldp.parent.name
         rt = rt.replace(o_name, n_name)
         readme.write_text(rt, encoding="utf-8")
+        # README 외 모든 Markdown 의 옛 PPT 파일명도 새 이름으로 (예: 문서 헤더의 PPT 링크)
+        for md in DOCS.rglob("*.md"):
+            if "_archive" in md.parts:
+                continue
+            t = md.read_text(encoding="utf-8")
+            if o_name in t:
+                md.write_text(t.replace(o_name, n_name), encoding="utf-8")
         print(f"[{target}] v{old} -> v{ver}  (PPT 이름 {n_name})")
         print("다음 단계: PPT 다시 만들기")
         print(f"  SKILL_DIR=<pptx 스킬 경로> NODE_PATH=<pptxgenjs 폴더> node docs/tools/build_all.js {d['deck']}")
