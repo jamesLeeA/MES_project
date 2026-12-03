@@ -203,8 +203,8 @@ const Cc = "03 MES 다국어 구조 적용";
   code(s, "저장된 바이트:\nC3ADE280A2C593C3AA...\n(UTF-8이 한 번 더 인코딩됨)\n\nutf8mb4로 읽으면:\ní•œê¸€ í…ŒìŠ¤íŠ¸\n\nlatin1로 읽으면: 멀쩡해 보임", 0.75, TOP + 1.9, 5.56, 2.0, 10.5);
   box(s, "저장 시점에 이미 망가진 값 — 복구가 어렵습니다", 0.75, TOP + 4.1, 5.56, 0.7, "ng", { size: 12.5, bold: true });
   txt(s, "드라이버별 일반적인 설정 (적용 환경에서 확인)", 6.8, TOP + 1.3, 6.0, 0.4, { size: 13.5, bold: true, color: C.text2 });
-  table(s, [["클라이언트", "설정"], ["공통", "접속 직후 SET NAMES utf8mb4"], ["Java (JDBC)", "Connector/J 기본 utf8mb4, characterEncoding=UTF-8 병기 가능"], ["Python", "charset='utf8mb4'"], [".NET (MySqlConnector)", "CharSet=utf8mb4"], ["Node.js (mysql2)", "charset: 'utf8mb4'"]], 6.8, TOP + 1.75, [2.2, 3.83], { size: 10.5, hsize: 11.5, rowH: 0.52, boldFirst: true, name: "drivers" });
-  txt(s, "※ 드라이버 설정은 이 환경에서 실행해 보지 않았습니다.", 6.8, TOP + 4.95, 6.0, 0.3, { size: 10, color: C.accent5 });
+  table(s, [["클라이언트", "설정"], ["공통", "접속 직후 SET NAMES utf8mb4"], ["Java (JDBC)", "Connector/J 기본 utf8mb4, characterEncoding=UTF-8 병기 가능"], ["Python", "charset='utf8mb4' (PyMySQL로 확인)"], [".NET (MySqlConnector)", "CharSet=utf8mb4"], ["Node.js (mysql2)", "charset: 'utf8mb4'"]], 6.8, TOP + 1.75, [2.2, 3.83], { size: 10.5, hsize: 11.5, rowH: 0.52, boldFirst: true, name: "drivers" });
+  txt(s, "※ Python(PyMySQL)만 실행해 확인했고 나머지는 일반적인 값입니다.", 6.8, TOP + 4.95, 6.0, 0.3, { size: 10, color: C.accent5 });
   s.addNotes("접속 문자 집합이 틀리면 에러 없이 저장되어서 가장 위험합니다. 적용 후 점검 스크립트를 애플리케이션과 같은 접속 조건으로 실행해 확인합니다.");
 }
 {

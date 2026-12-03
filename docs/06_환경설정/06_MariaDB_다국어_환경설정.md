@@ -3,10 +3,10 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | DOC-ENV-MARIADB |
-| 버전 | v1.0 |
+| 버전 | v1.0.1 |
 | 작성일 | 2026-12-03 |
 | 검증 환경 | MariaDB **10.11.14** (Ubuntu 24.04). 이 문서의 측정 결과는 모두 이 환경에서 실제로 실행해 확인한 값이다 |
-| PPT | [06_MariaDB_다국어_환경설정_v1.0.pptx](./06_MariaDB_다국어_환경설정_v1.0.pptx) |
+| PPT | [06_MariaDB_다국어_환경설정_v1.0.1.pptx](./06_MariaDB_다국어_환경설정_v1.0.1.pptx) |
 | 함께 쓰는 파일 | [mariadb-i18n.cnf](./mariadb-i18n.cnf) (권장 서버 설정) · [mariadb-i18n-verify.sql](./mariadb-i18n-verify.sql) (환경 점검 스크립트) |
 | 관련 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) §4.6 다국어 · [01 개발범위 정의서](../01_개발범위/01_개발범위_정의서.md) 결정 D-TEC-03 |
 
@@ -271,11 +271,11 @@ LEFT JOIN i18n_text s ON s.tenant_id = i.tenant_id AND s.entity_type='ITEM'
 |---|---|
 | 모든 드라이버 공통 | 접속 직후 `SET NAMES utf8mb4` 실행 |
 | Java (JDBC) | MariaDB Connector/J는 기본이 `utf8mb4`. 연결 문자열에 `characterEncoding=UTF-8`을 함께 두어도 무방 |
-| Python | `charset='utf8mb4'` |
+| Python | `charset='utf8mb4'` (**PyMySQL 2.2.8 + Python 3.13에서 한글·이모지 왕복 확인**) |
 | .NET (MySqlConnector) | `CharSet=utf8mb4` |
 | Node.js (mysql2) | `charset: 'utf8mb4'` |
 
-> 이 표의 드라이버 설정은 일반적인 값이며 이 환경에서 드라이버별로 실행해 보지는 않았다. 적용 후 §10의 점검 스크립트를 **애플리케이션의 접속 설정과 같은 조건으로** 실행해 확인한다.
+> Python(PyMySQL)만 이 환경에서 실행해 확인했고, 나머지 드라이버 설정은 일반적인 값이다(미확인). 적용 후 §10의 점검 스크립트를 **애플리케이션의 접속 설정과 같은 조건으로** 실행해 확인한다.
 
 ### 9.2 CSV·엑셀 파일
 - **UTF-8**로 저장한다. 엑셀의 "CSV UTF-8"은 파일 맨 앞에 **BOM**(`EF BB BF`)을 붙인다.
@@ -353,7 +353,7 @@ mariadb --default-character-set=utf8mb4 -u root -p < docs/06_환경설정/mariad
 | OI-ENV-02 | 기본 정렬 규칙: `utf8mb4_unicode_ci`(기본안) vs `utf8mb4_uca1400_ai_ci` | 정렬·검색 결과 | 검토 |
 | OI-ENV-03 | 코드 대소문자 구분(기본안) vs 입력 시 대문자 통일 후 대소문자 무시 | 코드 컬럼 정렬 규칙 | 업무 확인 |
 | OI-ENV-04 | 지원 언어 확정(태국어 등 추가 언어 필요 여부). 저장은 문제 없으나 화면 글꼴·라벨 프린터 글꼴 확인 필요 | 라벨 출력(IF) | D-MD-06과 함께 |
-| OI-ENV-05 | 이 환경에서 확인하지 못한 것: 드라이버별 접속 설정, 복제·Galera, 10.6 이하·11.x 차이, Docker 이미지 기본 설정 | – | 적용 환경에서 §10 점검으로 확인 |
+| OI-ENV-05 | 이 환경에서 확인하지 못한 것: Python 외 드라이버별 접속 설정, 복제·Galera, 10.6 이하·11.x 차이, Docker 이미지 기본 설정 | – | 적용 환경에서 §10 점검으로 확인 |
 
 ---
 
@@ -362,3 +362,4 @@ mariadb --default-character-set=utf8mb4 -u root -p < docs/06_환경설정/mariad
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 최초 작성. MariaDB 10.11.14에서 문자 집합·정렬 규칙·인덱스 한계·접속·CSV·덤프를 실제 실행해 검증하고 서버 설정 파일, 점검 스크립트(20항목)와 함께 정리 |
+| v1.0.1 | 2026-12-03 | Python(PyMySQL 2.2.8, Python 3.13) 접속 설정을 실행해 확인 |

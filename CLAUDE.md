@@ -24,3 +24,11 @@
 - 문서 내용을 바꾸면 **버전도 함께 올린다**: 헤더 버전 · 변경 이력 · PPT 파일명(`_v버전.pptx`) · README 링크. 번호 문서(01~05)는 md와 PPT가 같은 버전.
 - 오타·설명·정정 = 패치(x.y.Z), 기능·항목·슬라이드·규칙 추가 = 마이너(x.Y), 구조 개편 = 메이저(X).
 - 버전 원본은 `docs/tools/versions.json`. `python3 docs/tools/bump_version.py <01~05|SPEC-XXX> <버전> "<내용>"`로 올리고 PPT를 다시 만든 뒤, 커밋 전에 `python3 docs/tools/check_versions.py`로 점검한다.
+
+## 기술 스택 (확정)
+- **Python + MariaDB, 웹서비스**로 구현한다(D-TEC-01·03, D-FLD-11). 웹 프레임워크·Python 버전·MariaDB 버전은 미정.
+- Python 패키지 이름: PLT=`plt`(`platform`은 표준 모듈과 충돌), IF=`integration`(`if`는 예약어). 나머지는 파트 코드 소문자. URL 경로는 문서 그대로(`/api/v1/if/...`).
+- 수량은 `decimal.Decimal`(문자열로 생성)만. `float`는 DB에 오류 없이 반올림되어 들어가므로 API 입구에서 막는다.
+- MariaDB는 RLS가 없다. 모든 쿼리는 저장소 공통 기반 클래스를 거쳐 `tenant_id` 조건이 항상 붙어야 한다.
+- 접속마다 격리 수준 `READ COMMITTED`와 `innodb_lock_wait_timeout=5`를 설정한다(기본은 REPEATABLE-READ, 50초).
+- 상세 규칙: `docs/dev/코드생성_가이드.md` §7, §9.
