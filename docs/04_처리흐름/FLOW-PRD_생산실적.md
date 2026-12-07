@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-PRD |
-| 버전 | v1.2 |
+| 버전 | v1.3 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 SPEC | [SPEC-PRD 생산실적 운영명세서](../05_파트명세/SPEC-PRD_생산실적.md) |
@@ -284,7 +284,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | 잠금: 지시 → 공정 실적 → 공정 LOT | `WoService.lockForProduction`, `wip_op_record FOR UPDATE`, `lot FOR UPDATE` | PLT-E014 |
 | 2 | 상태 확인 | – | PRD-E015, PRD-E012, PRD-E018, LOT-E009 |
-| 3 | 공정 단위 환산(원본 보관) | `UnitService.toBase` | UNIT-E001 |
+| 3 | 공정 단위 환산(원본 보관). 환산 계수 수정값(`unitFactor`)이 있으면 먼저 LOT 실측으로 저장(`UnitService.registerLotMeasure`), 없으면 LOT → 품목 순으로 기본값 사용(예: 1 KG = 40 EA) | `UnitService.toBase`, `lot_unit_measure` | UNIT-E001, PRD-E022 |
 | 4 | 공정 누적·지시 누적 상한 확인 | `work_order.over_production_rate` | PRD-E006 |
 | 5 | 불량 코드 확인 | `defect_code` 조회 | PRD-E011 |
 | 6 | 백플러시: 대상 자재, 차감 수량 계산(정수 올림), FIFO/FEFO 순 LOT 선택, LOT마다 CON·소진·계보·투입 기록·`applyConsumption` | `RequirementCalculator`, `InventoryQuery.available`, `InventoryService.post`, `LotService`, `material_consumption`, `WoService` | PRD-E013 |
@@ -500,3 +500,4 @@ flowchart TD
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
 | v1.1 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영(검증·스냅샷·작업 시작 흐름) |
 | v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |
+| v1.3 | 2026-12-07 | 실적 보고 단계 3에 환산 계수 수정·기본값 설명 추가. |

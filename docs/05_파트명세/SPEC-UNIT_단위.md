@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-UNIT |
-| 버전 | v1.2 |
+| 버전 | v1.3 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-UNIT 단위 처리흐름](../04_처리흐름/FLOW-UNIT_단위.md) |
@@ -225,6 +225,7 @@ erDiagram
 | 정유 | 경유 (KL, 15°C) | 증류 → 수첨 → 저장 | BBL(관측) → BBL → KL | 파생 환산(온도·밀도), 정유 SPI |
 | 자동차부품 | 브래킷 (EA) | 프레스 → 용접 → 도장 | EA → EA → EA | 변화 없음 |
 | 사출 | 커버 (EA) | 사출 → 조립 | SHOT → EA | 품목별 1 SHOT = 4 EA (캐비티 수) |
+| 주조 | 나사 (EA) | 주조 → 코팅 | KG → EA | 품목별 1 KG = 40 EA(개당 25 g)를 기본값으로 쓰고 LOT별로 수정 가능. 용해액(SF, KG)은 별도 품목 |
 
 ---
 
@@ -290,6 +291,8 @@ UNIT 테이블에는 업무 상태가 없다. 마스터는 `is_active`(활성·�
 
 - 측정 수량으로 입력하면 계수 = 측정 기준 수량 ÷ 포장 수. 예: COIL 1개 실측 5,230 KG → 1 COIL = 5,230 KG.
 - `lot_unit_measure`는 캐시하지 않는다(입고 직후 바로 쓰임).
+
+**중량 기준 개수 환산 (기본값 = 품목 환산, LOT별 수정)**: 주조처럼 중량으로 재서 개수를 얻는 공정은 공정 단위(`op_unit_id`)를 KG로 두고 품목에 `item_unit`(KG, `factor_to_base` = 1 KG당 개수)을 등록한다. 이 값이 **기본값**이다. 개당 중량(예: 25 g)은 화면 표시용으로 `1 ÷ factor_to_base`를 보여 주며 따로 저장하지 않는다. 작업자·반장이 실적 입력(PRD-F04)에서 계수를 고치면 `registerLotMeasure`가 그 LOT의 `lot_unit_measure`(source MANUAL, `ref_doc_type = PROD_REPORT`)에 저장하고, §6.8 환산이 LOT → 품목 순이므로 이후 실적은 수정값으로 계산된다(BR-UNIT-16).
 
 ### UNIT-F04 환산 서비스
 
@@ -498,6 +501,7 @@ VolumeCorrectionProvider         (SPI, 정유)
 | BR-UNIT-13 | 고객사 단위 코드는 시스템 단위 코드와 같을 수 없다 | 코어 강제 (트리거 + 서비스) |
 | BR-UNIT-14 | 정수 단위(decimals = 0)에는 소수를 입력할 수 없다. 소요량 계산 결과만 올림으로 정수화한다 | 코어 강제 |
 | BR-UNIT-15 | BOM 라인 단위는 가변 단위일 수 없다(LOT 실측 없이 계산 불가) | 저장 시 검증 (UNIT-F07) |
+| BR-UNIT-16 | 중량 등 다른 차원 단위로 입력한 실적은 `item_unit` 계수를 기본값으로 환산하고, 사용자가 계수를 고치면 그 LOT의 `lot_unit_measure`로 저장해 이후 실적부터 적용한다. 이미 저장된 수량은 바뀌지 않는다. 환산 결과가 정수 단위(decimals = 0)이면 정수로 HALF_UP 반올림하고, 입력 원본은 `op_good_qty`에 남긴다 | UNIT-F03·F04, PRD-F04 |
 
 ---
 
@@ -857,6 +861,9 @@ FROM (SELECT '00000000-0000-7000-8000-000000000101' AS id, 'EA' AS code, '개' A
 | TS-UNIT-28 | 같은 차원 경유 환산: 원단(기준 M), item_unit KG = 3.333…M, 입력 500 G | f(G) = (0.001 ÷ 1) × 3.333… = 0.003333… → 500 G = **1.666667 M** |
 | TS-UNIT-29 | 용도 외 단위: 볼트(구매 BOX만 허용)를 출하 단위 BOX로 입력 | UNIT-E008 |
 | TS-UNIT-30 | 다른 테넌트의 고객사 단위 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건, 시스템 단위는 조회됨 |
+| TS-UNIT-31 | 나사 `item_unit` KG = 40(1 KG = 40 EA), 주조 실적 28.3 KG, LOT 실측 없음 | 기본값 40 적용, 1,132 EA(정수 HALF_UP), 원본 28.3 KG 보존, 개당 중량 표시 25 g |
+| TS-UNIT-32 | 같은 LOT에서 계수를 38로 수정 후 실적 19 KG | `lot_unit_measure` KG = 38(MANUAL, PROD_REPORT) 저장, 722 EA. 수정 전 보고 수량은 그대로 |
+| TS-UNIT-33 | 나사에 `item_unit` KG 행이 없고 LOT 실측도 없는 상태에서 KG 실적 | UNIT-E001, 화면은 W-UNIT-02 등록 안내 |
 
 > TS-UNIT-14의 VCF 값은 계산 흐름을 보여주기 위한 예시다. 실제 값은 ASTM D1250 표준 표로 계산한다.
 > 검산: 987.5 × 158.987294928 = 156,999.953741 L. × 0.845 = 132,664.960911 KG.
@@ -887,3 +894,4 @@ FROM (SELECT '00000000-0000-7000-8000-000000000101' AS id, 'EA' AS code, '개' A
 | v1.0 | 2026-12-03 | 통합본 작성. 9개 파트 체계로 재구성: 품목·BOM·라우팅 단위 컬럼은 MD 소유로 이관(ALTER 제거), UNIT 소유 테이블 4개로 정리, `lot_unit_measure` FK 제거(DDL 순서), 공통 컬럼·RLS·시드 추가, UNIT-F01~F07 기능 명세, `MasterDataValidator` 구현·`UnitUsageProbe` SPI, 오류 코드 E009~E015, 테스트 시나리오 확장 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
 | v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |
+| v1.3 | 2026-12-07 | 중량 기반 개수 환산 추가(D-PRD-08): 공정 단위가 KG 등 다른 차원이면 item_unit 계수를 기본값으로 쓰고 LOT별 수정값은 lot_unit_measure로 저장. BR-UNIT-16, 주조 예시, TS-UNIT-31~33. 스키마 변경 없음. |

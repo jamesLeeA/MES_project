@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-PRD |
-| 버전 | v1.3 |
+| 버전 | v1.4 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-PRD 생산실적 처리흐름](../04_처리흐름/FLOW-PRD_생산실적.md) |
@@ -325,7 +325,7 @@ stateDiagram-v2
 | 단계 | C |
 | 호출 | T-PRD-03 실적 입력, `POST /api/v1/prd/op-records/{id}/report`. 간이 모드(작업 시작 없이 첫 실적): `POST /api/v1/prd/op-records` with `mode = START_AND_REPORT` |
 | 권한 | `PRD_REPORT` |
-| 입력 | `op_record_id`, `good_qty {value, unit}`(공정 단위 권장), `defects[{defect_code_id, qty {value, unit}}]`, `complete`(true/false), `ended_at`(선택), `equipment_id`·`worker_ids`(변경 시. 설비를 바꾸면 PRD-F02 검증 7을 다시 하고 `area_id`·`work_center_id`를 다시 정한다), `good_qty2`(이중 단위 실측, 입고점), `confirmWarnings`, `client_request_id` |
+| 입력 | `op_record_id`, `good_qty {value, unit}`(공정 단위 권장), `defects[{defect_code_id, qty {value, unit}}]`, `complete`(true/false), `ended_at`(선택), `equipment_id`·`worker_ids`(변경 시. 설비를 바꾸면 PRD-F02 검증 7을 다시 하고 `area_id`·`work_center_id`를 다시 정한다), `unitFactor {unit, factorToBase}`(선택: 공정 단위가 기준 단위와 다른 차원일 때 환산 계수 수정, 예: 1 KG = 38 EA), `good_qty2`(이중 단위 실측, 입고점), `confirmWarnings`, `client_request_id` |
 
 **검증 (순서대로)**
 
@@ -334,7 +334,7 @@ stateDiagram-v2
 | 1 | 공정 실적 존재, RUNNING (DONE·CANCELLED는 E015) | PRD-E001, PRD-E015 |
 | 2 | 지시 상태 검사 | PRD-E012, PRD-E018 |
 | 3 | 공정 LOT AVAILABLE | LOT-E009 |
-| 4 | 공정 단위 → 기준 단위 환산(LOT → 품목 → 공통 → 파생 순, SPEC-UNIT) | UNIT-E001, UNIT-E003 |
+| 4 | 공정 단위 → 기준 단위 환산(LOT → 품목 → 공통 → 파생 순, SPEC-UNIT). `unitFactor`가 있으면 `prd.allow_unit_factor_edit = true`이고 `factorToBase > 0`이어야 하며, 먼저 LOT 실측으로 저장(UNIT-F03)한 뒤 환산한다 | UNIT-E001, UNIT-E003, PRD-E022 |
 | 5 | 양품 ≥ 0, 불량 각 > 0, 합계 > 0. `complete = true`면 합계 0 허용(잔량 없음 완료) | PLT-E010 |
 | 6 | 불량 코드 활성, 이 공정(또는 공통) 적용 | PRD-E011 |
 | 7 | 공정 누적: (`good_qty + defect_qty` + 이번 합계) ≤ `in_qty × (1 + over_production_rate)` | PRD-E006 |
@@ -353,6 +353,8 @@ function report(cmd):                                   # PRD-F04
     lot    = lock lot(opRec.lotId)                       # ② 잠금: 공정 LOT
     assert wo.status == IN_PROGRESS                      # PRD-E012 / E018
     assert lot.status == AVAILABLE                       # LOT-E009
+    if cmd.unitFactor:                                   #    계수 수정(선택): 그 LOT의 실측으로 저장, 이후 환산에 쓰임
+        UnitService.registerLotMeasure(lot.id, cmd.unitFactor, MANUAL, ref=PROD_REPORT)
     good    = UnitService.toBase(cmd.good, {item: lot.itemId, lot: lot.id})
     defects = cmd.defects.map(d -> UnitService.toBase(d.qty, ...))
     total   = good + sum(defects)
@@ -410,7 +412,7 @@ function report(cmd):                                   # PRD-F04
 - 완료 후 다음 공정의 투입 가능 수량 = 이 공정 양품 누적(`lot.qty = opRec.good_qty`). `LotService.moveToOperation(lotId, nextWoOpId, qty)`가 수량을 함께 맞춘다.
 - 부분 실적에서는 LOT 수량을 바꾸지 않는다(SPLIT_HOLD 분할로 줄어드는 것은 예외).
 
-| 출력 | `opRecordId`, `status`, 누적 양품·불량(기준·공정 단위), 불량 자식 LOT 번호, 백플러시 내역, 다음 공정 또는 입고 정보, 지시 진척률 |
+| 출력 | `opRecordId`, `status`, 누적 양품·불량(기준·공정 단위), `conversion{unit, factorToBase, source(LOT/ITEM), perUnit}`(공정 단위가 다른 차원일 때 적용된 계수와 출처, `perUnit`은 표시용 개당 값), 불량 자식 LOT 번호, 백플러시 내역, 다음 공정 또는 입고 정보, 지시 진척률 |
 |---|---|
 | 이벤트 | `WipOperationReported`(QC: `qcRequired`면 공정검사 의뢰, IF: ERP 실적, 2차 OEE), `MaterialConsumed`(백플러시), `ProductionReceived`(입고점), LOT 발행 `LotSplit`·`LotCreated` |
 
@@ -527,6 +529,7 @@ function report(cmd):                                   # PRD-F04
 
 | 키 | 범위 | 기본값 | 설명 |
 |---|---|---|---|
+| `prd.allow_unit_factor_edit` | SITE | true | 실적 입력에서 공정 단위 환산 계수(예: 개당 중량) 수정 허용. 수정값은 그 LOT의 실측(`lot_unit_measure`)으로 저장, 감사로그 기록 |
 | `prd.wip_lot_create_on` | SITE | START | 공정 LOT 생성 시점. RELEASE(지시 확정 시, `WorkOrderReleased` 구독) / START(첫 공정 작업 시작) / FIRST_REPORT(첫 실적) |
 | `prd.enforce_op_sequence` | SITE | true | true: 현재 공정에서만 시작. false: 뒤 공정 스캔 시 "공정 건너뜀" 경고 후 이동 허용 |
 | `prd.require_issue_before_consume` | SITE | false | true: 라인 현장 로케이션에 불출된 자재만 투입(PRD-E019). 백플러시도 현장 로케이션에서만 차감 |
@@ -577,7 +580,7 @@ function report(cmd):                                   # PRD-F04
 |---|---|---|---|
 | T-PRD-01 | 작업 시작 | 작업자 | 런카드(LOT) 스캔 또는 현장 작업 목록(T-WO-01)에서 지시 선택 → 현재 공정 자동 표시, 설비 스캔(스캔한 설비에서 할 수 있는 **예정작업 목록**이 WO-F09 매칭 규칙으로 표시되고, 그중 선택해 시작할 수도 있음), 사원증 스캔(여러 명), [시작]. 오류는 빨간 화면·경고음 |
 | T-PRD-02 | 자재 투입 | 작업자 | 투입 대상 자재 목록(남은 소요량), 자재 LOT 스캔 → 수량 기본값 표시 → [투입]. 경고(선입선출 등)는 노란 화면 + [확인 후 투입] |
-| T-PRD-03 | 실적 입력 | 작업자 | 공정 단위 숫자 키패드로 양품, 불량 유형 버튼 + 수량, [부분 실적]·[완료], [일시정지]·[재개], 누적 표시(공정 단위·기준 단위) |
+| T-PRD-03 | 실적 입력 | 작업자 | 공정 단위 숫자 키패드로 양품, 불량 유형 버튼 + 수량, [부분 실적]·[완료], [일시정지]·[재개], 누적 표시(공정 단위·기준 단위). 공정 단위가 중량 등 다른 차원이면 환산 계수(개당 중량)를 품목 환산 기본값으로 보여 주고 수정 가능(`prd.allow_unit_factor_edit`), 입력 중량의 환산 개수를 미리 표시 |
 | T-PRD-04 | 실적 취소 | 반장 | LOT 스캔 → 공정 실적 목록 → 취소 가능 여부와 막는 이유 표시 → 사유 선택 → [취소] |
 | T-PRD-05 | 공정 LOT 생성 | 반장 | 지시 선택, 생성 가능 수량, LOT 수량 목록 입력, 런카드 출력 |
 | W-PRD-01 | 공정 실적 조회 | 생산관리, 품질 | 기간·라인·지시·LOT·설비·작업자 필터, 실적 상세(보고 회차, 투입, 불량), [취소] |
@@ -679,6 +682,7 @@ function report(cmd):                                   # PRD-F04
 | PRD-E019 | `prd.error.location_mismatch` | 자재가 라인 현장 로케이션에 없음(불출 강제 시) |
 | PRD-E020 | `prd.error.invalid_worker` | 작업자 누락 또는 사용할 수 없는 작업자 |
 | PRD-E021 | `prd.error.pause_state` | 일시정지 상태가 맞지 않음(이미 정지·정지 아님) |
+| PRD-E022 | `prd.error.unit_factor_edit_not_allowed` | 환산 계수 수정이 허용되지 않음(설정 꺼짐) 또는 계수가 0 이하 |
 
 LOT 수준 오류는 LOT 파트 코드를 그대로 돌려준다: LOT-E001 없음, LOT-E002 가용 아님, LOT-E005 유효기간 경과, LOT-E009 보류, LOT-E010 분할 불가. 단위 오류는 UNIT-E001~E006, 재고 반영 실패는 INV 코드(백플러시 부족은 PRD-E013으로 감싸서 반환).
 
@@ -908,6 +912,9 @@ CREATE INDEX ix_defect_record_child ON defect_record (child_lot_id);
 | TS-PRD-43 | 허용 설비 E1·E2 공정에서 E3 스캔 | PRD-E009 |
 | TS-PRD-44 | 라인 L1 지정 공정에서 L2 소속 설비 스캔 | PRD-E009 |
 | TS-PRD-45 | 보고 시 설비를 같은 범위의 다른 설비로 변경 | 검증 통과, `equipment_id` 갱신 (`area_id`·`work_center_id`는 설비 소속에 맞춰 재설정) |
+| TS-PRD-46 | 주조 공정 공정 단위 KG, 나사 `item_unit` KG = 40, 28.3 KG 보고(계수 수정 없음) | `good_qty = 1132 EA`, `op_good_qty = 28.3`, 응답 `conversion.source = ITEM`, `perUnit` 25 g |
+| TS-PRD-47 | 같은 LOT 다음 보고에서 `unitFactor` 1 KG = 38 EA, 19 KG | `lot_unit_measure` 저장, `good_qty` 누적 +722 EA, 응답 `source = LOT`, 이전 보고 수량 불변, 감사로그 |
+| TS-PRD-48 | `prd.allow_unit_factor_edit = false`에서 `unitFactor` 전달 | PRD-E022, 저장·환산 없음 |
 
 ---
 
@@ -934,3 +941,4 @@ CREATE INDEX ix_defect_record_child ON defect_record (child_lot_id);
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
 | v1.2 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영. 설비 기준 작업 시작 시 공정·AREA·라인·설비 확정, wip_op_record.area_id·work_center_id 추가, prd.require_equipment 기본 true |
 | v1.3 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |
+| v1.4 | 2026-12-07 | 실적 보고(PRD-F04)에 환산 계수 수정 입력(unitFactor)·응답(conversion)·설정 prd.allow_unit_factor_edit·PRD-E022 추가(D-PRD-08), T-PRD-03 화면 설명, TS-PRD-46~48. 스키마 변경 없음. |
