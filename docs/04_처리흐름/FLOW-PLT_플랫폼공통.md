@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-PLT |
-| 버전 | v1.0.1 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-PLT 플랫폼 공통 운영명세서](../05_파트명세/SPEC-PLT_플랫폼공통.md) |
@@ -28,7 +28,7 @@
 ### 목적 / 트리거 / 참여자
 - **목적**: 모든 쓰기 요청을 같은 순서(인증 → 테넌트 설정 → 멱등성 → 단위 환산 → 검증 → 잠금 → 처리 → outbox → 커밋)로 처리한다.
 - **트리거**: `POST`·`PATCH`·`PUT` API 요청.
-- **참여자**: 웹·단말 화면, API 계층(`RequestPipeline`), `AuthService`, `PermissionChecker`, `IdempotencyService`, `UomService`(UOM), 각 파트 업무 서비스, `NumberingService`, `AuditService`, `OutboxService` / 테이블 `client_request_log`, 업무 테이블, `audit_log`, `outbox_event`, `outbox_delivery`.
+- **참여자**: 웹·단말 화면, API 계층(`RequestPipeline`), `AuthService`, `PermissionChecker`, `IdempotencyService`, `UnitService`(UNIT), 각 파트 업무 서비스, `NumberingService`, `AuditService`, `OutboxService` / 테이블 `client_request_log`, 업무 테이블, `audit_log`, `outbox_event`, `outbox_delivery`.
 
 ### 흐름도
 
@@ -43,7 +43,7 @@ flowchart TD
     F -->|아니오| E3["400 PLT-E011"]
     F -->|예| G{"이미 처리된 ID?"}
     G -->|예| R["저장된 응답 반환"]
-    G -->|아니오| H["단위 환산 UomService.toBase"]
+    G -->|아니오| H["단위 환산 UnitService.toBase"]
     H --> I{"검증 통과?"}
     I -->|오류| E4["422 파트 오류 코드 · 롤백"]
     I -->|경고 미확인| E5["409 PLT-E019 warnings · 롤백"]
@@ -65,7 +65,7 @@ flowchart TD
 | 2 | 트랜잭션 시작(접속 설정: `READ COMMITTED`, `innodb_lock_wait_timeout=5`), 요청 컨텍스트에 테넌트·사용자·사이트 설정(DB 세션 변수 없음) | `RequestPipeline` | – |
 | 3 | `X-Site-Id`가 허용 사이트인지, 기능 권한 코드 보유 확인. 공용 단말이면 `X-Worker-Id` 확인 | `PermissionChecker` / `user_site`, `role_permission` | 403 `PLT-E003`, `PLT-E002`, 400 `PLT-E011` |
 | 4 | 멱등성 기록 INSERT, 기존 ID면 저장 응답 반환 | `IdempotencyService` / `client_request_log` | `PLT-E016`, `PLT-E013` |
-| 5 | 입력 수량을 품목 기준 단위로 환산 | `UomService.toBase` | `UOM-E00x` |
+| 5 | 입력 수량을 품목 기준 단위로 환산 | `UnitService.toBase` | `UNIT-E00x` |
 | 6 | 형식·참조·업무 규칙 검증, 경고 수집 | 파트 업무 서비스 | 422 / 409 `PLT-E019` |
 | 7 | 고정 순서 잠금(작업지시 → 공정 LOT → 자재 LOT → 재고 잔량), 잠근 뒤 상태·수량·version 재확인 | 파트 업무 서비스 | 409 `PLT-E014`, `PLT-E015` |
 | 8 | 업무 데이터 변경, 채번(마지막에), 상태 이력, 감사로그 | 파트 서비스, `NumberingService`, `AuditService` | 롤백 |
@@ -425,3 +425,4 @@ flowchart TD
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
 | v1.0.1 | 2026-12-03 | PostgreSQL 전용 표현(ON CONFLICT, set_config, RLS 등)을 MariaDB 기준(INSERT IGNORE, ON DUPLICATE KEY UPDATE, 요청 컨텍스트)으로 정정 |
+| v1.1 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

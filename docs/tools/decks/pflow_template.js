@@ -1,10 +1,10 @@
 // 04 파트별 처리흐름도 — 손으로 그린 흐름(HAND) + 요약 JSON의 흐름을 자동 배치
 pres.title = "MES 파트별 처리흐름도";
 const _fs = require("fs"), _path = require("path");
-const PART_ORDER = ["PLT", "MD", "UOM", "INV", "LOT", "WO", "PRD", "QC", "IF"];
+const PART_ORDER = ["PLT", "MD", "UNIT", "INV", "LOT", "WO", "PRD", "QC", "IF"];
 const PARTS_DIR = process.env.PARTS_JSON || _path.join(process.cwd(), "parts");
 const PJ = PART_ORDER.map((p) => JSON.parse(_fs.readFileSync(_path.join(PARTS_DIR, p + ".json"), "utf8")));
-const FLOWFILE = { PLT: "FLOW-PLT_플랫폼공통", MD: "FLOW-MD_기준정보", UOM: "FLOW-UOM_단위", INV: "FLOW-INV_재고출하", LOT: "FLOW-LOT_LOT추적", WO: "FLOW-WO_작업지시", PRD: "FLOW-PRD_생산실적", QC: "FLOW-QC_품질검사", IF: "FLOW-IF_연동출력" };
+const FLOWFILE = { PLT: "FLOW-PLT_플랫폼공통", MD: "FLOW-MD_기준정보", UNIT: "FLOW-UNIT_단위", INV: "FLOW-INV_재고출하", LOT: "FLOW-LOT_LOT추적", WO: "FLOW-WO_작업지시", PRD: "FLOW-PRD_생산실적", QC: "FLOW-QC_품질검사", IF: "FLOW-IF_연동출력" };
 let CUR_SEC = "";
 function cut(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 

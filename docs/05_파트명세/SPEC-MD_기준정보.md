@@ -3,11 +3,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-MD |
-| 버전 | v1.2 |
+| 버전 | v1.3 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 흐름 | [FLOW-MD 기준정보 처리흐름](../04_처리흐름/FLOW-MD_기준정보.md) |
-| 관련 명세 | [SPEC-PLT](./SPEC-PLT_플랫폼공통.md) · [SPEC-UOM](./SPEC-UOM_단위.md) · [SPEC-LOT](./SPEC-LOT_LOT추적.md) · [SPEC-WO](./SPEC-WO_작업지시.md) · [SPEC-IF](./SPEC-IF_연동출력.md) |
+| 관련 명세 | [SPEC-PLT](./SPEC-PLT_플랫폼공통.md) · [SPEC-UNIT](./SPEC-UNIT_단위.md) · [SPEC-LOT](./SPEC-LOT_LOT추적.md) · [SPEC-WO](./SPEC-WO_작업지시.md) · [SPEC-IF](./SPEC-IF_연동출력.md) |
 
 > 기준정보(MD)는 다른 모든 파트가 **읽는** 데이터다. MD는 데이터를 만들고 고치고 승인하며, 다른 파트는 조회만 한다(03 §2.2).
 > 다른 파트는 MD 테이블을 ALTER 하지 않는다. 그래서 다른 파트가 필요로 하는 컬럼(LOT 정책, 검사 대상, 투입 방식 등)을 이 문서의 DDL에 모두 둔다.
@@ -45,7 +45,7 @@
 | (확장) | 금형·치공구 | A | 별도 테이블 |
 
 ### 1.3 제외 항목
-- 단위·환산(`uom`, `item_uom`) → UOM 파트.
+- 단위·환산(`unit`, `item_unit`) → UNIT 파트.
 - 채번 규칙, 공통코드, 다국어 텍스트, 사이트(공장) → PLT 파트.
 - 엑셀 파일 해석·작업 이력(`interface_job`) → IF 파트. ERP 품목 수신은 IF-F03이 MD 서비스를 호출한다.
 - 작업지시에 복사된 BOM·라우팅 스냅샷(`wo_material`, `wo_operation`) → WO 파트.
@@ -73,7 +73,7 @@
 | 라인 사이드 로케이션 | 라인 옆 현장 자재 보관 위치. 불출 목적지, 백플러시 차감 위치 |
 | 업무 일자 | 근무조 시작 시각이 속한 사이트 현지 날짜. 자정을 넘는 야간조도 시작일 |
 | SPI | 코어가 정의하고 다른 모듈이 구현해 등록하는 인터페이스 |
-| `MasterDataValidator` | MD 저장·승인·비활성 때 호출되는 검증 SPI. UOM·INV·WO가 구현한다(§3.3) |
+| `MasterDataValidator` | MD 저장·승인·비활성 때 호출되는 검증 SPI. UNIT·INV·WO가 구현한다(§3.3) |
 
 ---
 
@@ -91,14 +91,14 @@
 | P-06 | 정책은 한 곳에 | 품목별 운영 정책은 `item_site` 컬럼이 원본이다. 같은 정책을 `config_value`의 ITEM_SITE 범위에 중복 저장하지 않는다. 컬럼이 NULL이면 `md.default_*` 설정을 상속한다 |
 | P-07 | 다국어 이름 | 이름 컬럼(`*_name`)에는 테넌트 기본 언어 값, 번역은 PLT `i18n_text`(03 §4.6) |
 | P-08 | 저장 시 검증 | 잘못된 기준정보는 현장에서 오류로 터진다. 저장·승인 시점에 최대한 막는다(순환 BOM, 단위 환산 불가, 라인 소속이 다른 설비 등) |
-| P-09 | 단방향 의존 | MD는 PLT만 호출한다. MD보다 뒤에 있는 파트(UOM·INV·WO)의 검증이 필요하면 SPI로 뒤집는다(§3.3) |
+| P-09 | 단방향 의존 | MD는 PLT만 호출한다. MD보다 뒤에 있는 파트(UNIT·INV·WO)의 검증이 필요하면 SPI로 뒤집는다(§3.3) |
 
 ### 3.2 데이터 소유와 다른 파트의 사용
 
 | MD 데이터 | 주로 읽는 파트 | 용도 |
 |---|---|---|
 | `item`, `item_site` | 전 파트 | 품목 분류, 기준 단위, LOT·검사·투입 정책 |
-| `bom_header`, `bom_line` | WO, UOM | 확정 시 스냅샷, 소요량 계산(`RequirementCalculator`) |
+| `bom_header`, `bom_line` | WO, UNIT | 확정 시 스냅샷, 소요량 계산(`RequirementCalculator`) |
 | `routing`, `routing_operation`, `routing_op_equipment` | WO, PRD | 확정 시 스냅샷, 공정 LOT 정책·허용 설비 |
 | `work_center`, `equipment` | WO, PRD | 배정, 작업 시작 검증 |
 | `warehouse`, `location` | INV, PRD, QC | 재고 위치, 라인 사이드 차감, 불량·격리 창고 |
@@ -109,7 +109,7 @@
 
 ### 3.3 단위 검증의 의존성 역전 (`MasterDataValidator` SPI)
 
-호출 방향은 `UOM ──▶ MD`다(03 §2.2). 그런데 품목·BOM·라우팅 저장 때 단위 검증(기준 단위가 PACKAGE 차원이 아닌지, 공정 단위가 환산되는지)이 필요하다. MD가 UOM을 직접 부르면 방향이 거꾸로 된다. 그래서 **MD가 인터페이스를 정의하고, 뒤쪽 파트가 구현해 기동 시 등록**한다.
+호출 방향은 `UNIT ──▶ MD`다(03 §2.2). 그런데 품목·BOM·라우팅 저장 때 단위 검증(기준 단위가 PACKAGE 차원이 아닌지, 공정 단위가 환산되는지)이 필요하다. MD가 UNIT을 직접 부르면 방향이 거꾸로 된다. 그래서 **MD가 인터페이스를 정의하고, 뒤쪽 파트가 구현해 기동 시 등록**한다.
 
 ```
 interface MasterDataValidator                       // MD 모듈에 정의
@@ -122,25 +122,25 @@ MdValidationContext
   tenantId, siteId?, entityType, entityId, before?, after, changedFields[]
 
 Violation
-  code: string            // 구현 파트의 오류 코드 그대로 (예: UOM-E005, UOM-E007, INV-E0xx)
+  code: string            // 구현 파트의 오류 코드 그대로 (예: UNIT-E005, UNIT-E007, INV-E0xx)
   level: ERROR | WARN     // ERROR = 저장 중단, WARN = 409 경고 (confirmWarnings 재요청 시 통과)
   messageKey, details
 ```
 
 | 구현(등록 파트) | 대상 | 검사 내용 |
 |---|---|---|
-| `UomMasterDataValidator` (UOM) | ITEM | 기준 단위 존재·활성·PACKAGE 아님(BR-UOM-03), 이중 단위 차원이 기준 단위와 다름, 기준 단위 변경 시 UOM 자체 제약 |
-| 〃 | BOM | `bom_header.base_uom_id`가 상위 품목 기준 단위와 같음, 라인 `uom_id`가 하위 품목 기준 단위로 환산 가능(UOM-E001/E002) |
-| 〃 | ROUTING | `op_uom_id`가 품목 기준 단위로 환산 가능(BR-UOM-11, UOM-E005) |
-| 〃 | INSP_SPEC | 측정 항목 `uom_id` 존재·활성 |
-| `InventoryMasterDataValidator` (INV) | ITEM | 재고·미결 입고·출하가 있으면 기준 단위·`lot_controlled`·`item_class` 변경 차단(UOM-E007 / INV 코드) |
+| `UnitMasterDataValidator` (UNIT) | ITEM | 기준 단위 존재·활성·PACKAGE 아님(BR-UNIT-03), 이중 단위 차원이 기준 단위와 다름, 기준 단위 변경 시 UNIT 자체 제약 |
+| 〃 | BOM | `bom_header.base_unit_id`가 상위 품목 기준 단위와 같음, 라인 `unit_id`가 하위 품목 기준 단위로 환산 가능(UNIT-E001/E002) |
+| 〃 | ROUTING | `op_unit_id`가 품목 기준 단위로 환산 가능(BR-UNIT-11, UNIT-E005) |
+| 〃 | INSP_SPEC | 측정 항목 `unit_id` 존재·활성 |
+| `InventoryMasterDataValidator` (INV) | ITEM | 재고·미결 입고·출하가 있으면 기준 단위·`lot_controlled`·`item_class` 변경 차단(UNIT-E007 / INV 코드) |
 | 〃 | ITEM, ITEM_SITE, WAREHOUSE, LOCATION | 비활성 시 재고 잔량이 있으면 WARN(설정 `md.deactivate_check`가 BLOCK이면 ERROR) |
 | `WorkOrderMasterDataValidator` (WO) | ITEM, ROUTING, BOM, WORK_CENTER, EQUIPMENT | 비활성·폐기 시 진행 중(RELEASED·IN_PROGRESS·ON_HOLD) 작업지시가 참조하면 WARN. 스냅샷이므로 차단하지 않음 |
 
 - 등록: 각 모듈이 기동 시 `MasterDataValidatorRegistry.register(validator)`를 호출한다. MD는 등록된 구현을 모두 호출해 결과를 모은다.
 - 구현이 하나도 없으면(단위 모듈 미기동 등) MD는 **저장을 거부**한다(`MD-E040`). 단위 검증 없이 저장되는 일을 막는다.
 - 검증 구현은 **조회만** 한다. 데이터 변경·외부 호출을 하지 않는다. MD 트랜잭션 안에서 호출된다.
-- 같은 방식의 다른 예: UOM의 캐시 무효화는 MD 이벤트 `MasterDataChanged`를 구독해서 한다(§12).
+- 같은 방식의 다른 예: UNIT의 캐시 무효화는 MD 이벤트 `MasterDataChanged`를 구독해서 한다(§12).
 
 ---
 
@@ -180,10 +180,10 @@ erDiagram
 
 | 테이블 | 이름 | 범위 | 설명 | 주요 사용 파트 |
 |---|---|---|---|---|
-| `item` | 품목 | 테넌트 | 코드, 이름, 유형·분류, 기준·보조 단위(UOM 참조), 이중 단위 기대 비율·허용 편차, LOT 관리 여부, 유통기한, 고객 품번, 도면 번호 | 전체 |
+| `item` | 품목 | 테넌트 | 코드, 이름, 유형·분류, 기준·보조 단위(UNIT 참조), 이중 단위 기대 비율·허용 편차, LOT 관리 여부, 유통기한, 고객 품번, 도면 번호 | 전체 |
 | `item_site` | 품목-사이트 | 사이트 | LOT 생성 단위, 검사 대상(수입·최종·출하), 유효기간 필수, 선입선출 규칙·강제 수준, 투입 방식, 불량 처리, 초과 생산 허용률, 기본 창고·로케이션·BOM·라우팅, 안전재고(2차) | LOT, INV, WO, PRD, QC |
-| `bom_header` | BOM 헤더 | 테넌트 | 상위 품목, 리비전, 상태, 유효 기간, 기준 수량·단위, 승인자 | WO, UOM |
-| `bom_line` | BOM 라인 | 테넌트 | 하위 품목, 소요량·단위, 로스율, 투입 공정, 투입 방식 덮어쓰기 | WO, UOM |
+| `bom_header` | BOM 헤더 | 테넌트 | 상위 품목, 리비전, 상태, 유효 기간, 기준 수량·단위, 승인자 | WO, UNIT |
+| `bom_line` | BOM 라인 | 테넌트 | 하위 품목, 소요량·단위, 로스율, 투입 공정, 투입 방식 덮어쓰기 | WO, UNIT |
 | `operation` | 공정 | 테넌트 | 공정 코드·이름·분류, 기본 LOT 정책·공정검사 여부 | MD, WO, PRD |
 | `routing` | 라우팅 | 사이트 | 품목, 리비전, 상태, 유효 기간 | WO |
 | `routing_operation` | 라우팅 공정 | 사이트(헤더 따름) | 순번, 공정, **AREA(필수)**, 라인(선택), LOT 정책, 분할·병합 허용, 생산입고 지점, 공정검사, 공정 단위, 표준 주기, 생산입고 창고·로케이션 | WO, PRD |
@@ -293,20 +293,20 @@ stateDiagram-v2
 | 단계 | C |
 | 호출 | W-MD-01 · `POST/PATCH /api/v1/md/items`, `POST /items/{id}/deactivate`, `POST /items/{id}/activate` · IF-F01(엑셀) · IF-F03(ERP 수신) |
 | 권한 | `MD_ITEM_EDIT` (조회 `MD_VIEW`) |
-| 입력 | `itemCode, itemName, itemType, itemClass(추가 유형만), spec, baseUom, secondaryUom, catchWeight, cwExpectedFactor, cwTolerancePct, lotControlled, shelfLifeDays, customerPartNo, drawingNo, ext, translations, siteIds[](품목-사이트 자동 생성 대상)` |
+| 입력 | `itemCode, itemName, itemType, itemClass(추가 유형만), spec, baseUnit, secondaryUnit, catchWeight, cwExpectedFactor, cwTolerancePct, lotControlled, shelfLifeDays, customerPartNo, drawingNo, ext, translations, siteIds[](품목-사이트 자동 생성 대상)` |
 
 **검증 (순서대로)**
 
 | No | 검증 | 실패 |
 |---|---|---|
-| 1 | 필수값(`itemCode`, `itemName`, `itemType`, `baseUom`) | PLT-E011 |
+| 1 | 필수값(`itemCode`, `itemName`, `itemType`, `baseUnit`) | PLT-E011 |
 | 2 | 코드 형식: 설정 `md.code_pattern` 정규식, 30자 이하 | MD-E002 |
 | 3 | 코드 중복 (테넌트) | MD-E001 |
 | 4 | 수정 시 코드 변경 시도 | MD-E003 |
 | 5 | `itemType`이 공통코드 `ITEM_TYPE`의 활성 값. 표준 유형은 `itemClass = itemType`, 추가 유형은 코드 속성 또는 입력값으로 `itemClass` 결정 | MD-E010 |
 | 6 | 이중 단위: `catchWeight = true`면 보조 단위·기대 비율·허용 편차 필수 | MD-E011 |
 | 7 | 유통기한 > 0 | PLT-E010 |
-| 8 | `MasterDataValidator.validateSave(ITEM)` — 단위(UOM), 기준 단위·LOT 관리·분류 변경 가능 여부(INV) | 구현 파트 코드 (UOM-E002, UOM-E007 등) |
+| 8 | `MasterDataValidator.validateSave(ITEM)` — 단위(UNIT), 기준 단위·LOT 관리·분류 변경 가능 여부(INV) | 구현 파트 코드 (UNIT-E002, UNIT-E007 등) |
 
 **처리 (한 트랜잭션)**
 1. `item` INSERT 또는 UPDATE(`version + 1`).
@@ -353,7 +353,7 @@ stateDiagram-v2
 **정책 조회 서비스** `ItemPolicyQuery.resolve(itemId, siteId) → ItemPolicy`
 1. `item_site` 행 조회. 없거나 비활성이면 `MD-E017`.
 2. NULL 컬럼은 `ConfigService.get('md.default_*', {tenantId, siteId})`로 채운다(SITE > TENANT > SYSTEM).
-3. 결과에 `item.lot_controlled`, `item.item_class`, `item.base_uom_id`, `item.shelf_life_days`를 함께 담는다.
+3. 결과에 `item.lot_controlled`, `item.item_class`, `item.base_unit_id`, `item.shelf_life_days`를 함께 담는다.
 4. 결과는 요청 범위 캐시(같은 트랜잭션 안 재사용). 테넌트 캐시는 `MasterDataChanged`로 무효화.
 
 ### MD-F03 BOM (버전·승인)
@@ -363,7 +363,7 @@ stateDiagram-v2
 | 단계 | C |
 | 호출 | W-MD-03 · `POST /api/v1/md/boms`, `PATCH /boms/{id}`, `DELETE /boms/{id}`(DRAFT), `POST /boms/{id}/copy`, `/approve`, `/obsolete`, `GET /boms/{id}/explode`, `GET /items/{id}/where-used` |
 | 권한 | 작성·수정·복사·삭제 `MD_BOM_EDIT`, 승인·폐기 `MD_BOM_APPROVE` |
-| 입력 | 헤더 `itemId, validFrom, validTo, baseQty{value,uom}, description, changeReason` / 라인 `lineNo, childItemId, qtyPer{value,uom}, lossRate, opSeq, consumptionMethod, memo` |
+| 입력 | 헤더 `itemId, validFrom, validTo, baseQty{value,unit}, description, changeReason` / 라인 `lineNo, childItemId, qtyPer{value,unit}, lossRate, opSeq, consumptionMethod, memo` |
 
 **저장 검증 (DRAFT 저장 시)**
 
@@ -377,7 +377,7 @@ stateDiagram-v2
 | 6 | `qtyPer > 0`, `0 ≤ lossRate < 1`, `lineNo` 유일 | PLT-E010 / MD-E025 |
 | 7 | 순환 검사(§6.1 쿼리): 상위 품목이 하위 품목 아래에서 다시 나오면 | MD-E026 (경로 포함) |
 | 8 | 전개 깊이 > `md.bom_max_depth` | MD-E027 |
-| 9 | `MasterDataValidator.validateSave(BOM)` — 단위(UOM) | UOM-E001/E002 등 |
+| 9 | `MasterDataValidator.validateSave(BOM)` — 단위(UNIT) | UNIT-E001/E002 등 |
 
 **승인 검증 (`approve`)**: 저장 검증 1~9를 다시 수행 + 아래.
 
@@ -401,7 +401,7 @@ stateDiagram-v2
 
 **폐기**: 사유 필수. `status = OBSOLETE`, `valid_to`가 비었거나 오늘 이후면 오늘. WO 검증기 WARN(이 BOM으로 확정되었고 진행 중인 작업지시 — 스냅샷이므로 영향 없음 안내).
 
-**전개 조회 (`explode`)**: `?asOf=&qty=&levels=` 다단계 정전개. 각 레벨은 하위 품목의 유효 BOM을 사용. 소요량 계산은 UOM `RequirementCalculator`가 아니라 **표시용 근사**(설정 `md.explode_use_requirement_calc = true`면 WO 확정과 같은 계산을 쓰기 위해 결과에 라인 정보만 주고 화면에서 UOM API를 호출한다). WO 확정 시 실제 계산은 WO → UOM이 한다.
+**전개 조회 (`explode`)**: `?asOf=&qty=&levels=` 다단계 정전개. 각 레벨은 하위 품목의 유효 BOM을 사용. 소요량 계산은 UNIT `RequirementCalculator`가 아니라 **표시용 근사**(설정 `md.explode_use_requirement_calc = true`면 WO 확정과 같은 계산을 쓰기 위해 결과에 라인 정보만 주고 화면에서 UNIT API를 호출한다). WO 확정 시 실제 계산은 WO → UNIT이 한다.
 
 #### 6.1 BOM 순환 검사 쿼리
 새 라인(상위 `:parent` → 하위 `:child`)을 추가할 때, 하위 품목에서 아래로 전개하다 상위 품목이 나오면 순환이다. OBSOLETE를 뺀 **모든 리비전**(DRAFT 포함)을 대상으로 보수적으로 검사한다.
@@ -440,7 +440,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | 단계 | C |
 | 호출 | W-MD-05 · `POST /api/v1/md/routings`, `PATCH /routings/{id}`, `DELETE /routings/{id}`(DRAFT), `/copy`, `/approve`, `/obsolete` |
 | 권한 | 작성 `MD_ROUTING_EDIT`, 승인·폐기 `MD_ROUTING_APPROVE` |
-| 입력 | 헤더 `siteId(X-Site-Id), itemId, validFrom, validTo, description, changeReason` / 공정 `opSeq, operationId, areaId(필수), workCenterId(선택, 라인), lotPolicy, allowSplit, allowMerge, qcRequired, opUom, stdCycleSec, receiptWarehouseId, receiptLocationId, equipments[{equipmentId, isDefault}]` |
+| 입력 | 헤더 `siteId(X-Site-Id), itemId, validFrom, validTo, description, changeReason` / 공정 `opSeq, operationId, areaId(필수), workCenterId(선택, 라인), lotPolicy, allowSplit, allowMerge, qcRequired, opUnit, stdCycleSec, receiptWarehouseId, receiptLocationId, equipments[{equipmentId, isDefault}]` |
 
 **저장 검증 (순서대로)**
 
@@ -453,7 +453,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | 5 | `areaId`가 같은 사이트의 활성 **AREA**. `workCenterId`가 있으면 같은 사이트의 활성 **LINE**이고 그 부모가 `areaId` | MD-E036 |
 | 6 | 허용 설비(선택)가 모두 활성이고 공정 범위 안(라인이 있으면 그 라인 소속, 없으면 `areaId` 아래 라인 소속), 기본 설비는 최대 1개 | MD-E037 |
 | 7 | 생산입고 창고·로케이션: 같은 사이트, 활성, 로케이션이 그 창고 소속 | MD-E015 |
-| 8 | `MasterDataValidator.validateSave(ROUTING)` — `op_uom` 환산(UOM-E005) | UOM-E005 등 |
+| 8 | `MasterDataValidator.validateSave(ROUTING)` — `op_unit` 환산(UNIT-E005) | UNIT-E005 등 |
 
 **처리 규칙**
 - 저장 시 `opSeq`가 가장 큰 공정의 `is_receipt_point = true`, 나머지는 false로 **자동 설정**한다(BR-MD-11). 사용자가 입력하지 않는다.
@@ -583,7 +583,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | 단계 | C |
 | 호출 | W-MD-11 · `POST /api/v1/md/inspection-specs`, `PATCH /{id}`, `DELETE /{id}`(DRAFT), `/copy`, `/approve`, `/obsolete` |
 | 권한 | 작성 `MD_INSP_SPEC_EDIT`, 승인·폐기 `MD_INSP_SPEC_APPROVE` |
-| 입력 | 헤더 `itemId, inspType, operationId, validFrom, validTo, sampleMethod, sampleSize, samplePct, description` / 항목 `seq, checkName, method, targetValue, lsl, usl, uom, decimals, isCritical, instrument, sampleSize, memo, translations` |
+| 입력 | 헤더 `itemId, inspType, operationId, validFrom, validTo, sampleMethod, sampleSize, samplePct, description` / 항목 `seq, checkName, method, targetValue, lsl, usl, unit, decimals, isCritical, instrument, sampleSize, memo, translations` |
 
 **저장 검증**
 
@@ -595,7 +595,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | 4 | IN_PROCESS면 `operationId` 필수·활성 | MD-E055 |
 | 5 | 시료 방식별 필수값(FIXED → `sampleSize`, PERCENT → `samplePct`) | MD-E056 |
 | 6 | 항목: `seq` 유일, MEASURE는 `lsl`·`usl` 중 하나 이상, `lsl ≤ target ≤ usl`(있는 값끼리) | MD-E057 |
-| 7 | `MasterDataValidator.validateSave(INSP_SPEC)` — 측정 단위 | UOM 코드 |
+| 7 | `MasterDataValidator.validateSave(INSP_SPEC)` — 측정 단위 | UNIT 코드 |
 
 **승인 검증**: 저장 검증 + 항목 1개 이상(`MD-E058`) + 자기 승인 제한(`MD-E029`) + 유효기간 겹침(같은 품목·유형·공정, `MD-E009`).
 **승인 처리**: BOM과 같다(이전 버전 유효기간 정리, 감사로그, `MasterDataChanged(INSP_SPEC, APPROVED)`).
@@ -619,8 +619,8 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | 오류 기록·결과 파일 | IF-F01 | `interface_job_error`에 행 번호·컬럼·오류 코드 저장, 오류 행 표시 엑셀 제공 |
 
 **처리 규칙**
-1. 엔티티 순서: 한 파일(여러 시트)이면 §FLOW-MD-01 등록 순서대로 시트를 처리한다(작업장 → 설비 → 창고 → 로케이션 → 거래처 → 품목 → 품목-사이트 → 공정 → 라우팅 → BOM → 검사기준 → 근무조 → 작업자 → 불량코드). 단위·품목 단위는 UOM 템플릿(IF가 UOM 서비스 호출)으로 품목 다음에 처리한다.
-2. 참조는 **코드**로 받는다(`baseUomCode`, `parentItemCode`, `workCenterCode`). MD가 id로 바꾼다. 같은 파일 앞 시트에서 만든 코드도 찾는다.
+1. 엔티티 순서: 한 파일(여러 시트)이면 §FLOW-MD-01 등록 순서대로 시트를 처리한다(작업장 → 설비 → 창고 → 로케이션 → 거래처 → 품목 → 품목-사이트 → 공정 → 라우팅 → BOM → 검사기준 → 근무조 → 작업자 → 불량코드). 단위·품목 단위는 UNIT 템플릿(IF가 UNIT 서비스 호출)으로 품목 다음에 처리한다.
+2. 참조는 **코드**로 받는다(`baseUnitCode`, `parentItemCode`, `workCenterCode`). MD가 id로 바꾼다. 같은 파일 앞 시트에서 만든 코드도 찾는다.
 3. 트랜잭션 단위: 설정 `md.import_commit_unit` = `ROW`(기본, 행마다 커밋, 실패 행만 건너뜀) / `ALL`(전체 성공 시만 커밋). BOM·라우팅은 **문서 단위**(같은 상위 품목·리비전의 행 묶음)로 커밋한다.
 4. BOM·라우팅·검사기준은 DRAFT로 만든다. 업로드 옵션 `approve = true`이고 사용자에게 APPROVE 권한이 있으면 저장 직후 승인까지 수행한다(승인 검증 실패 시 DRAFT로 남기고 오류 기록).
 5. WARN 규칙은 업로드 옵션 `confirmWarnings`가 true일 때 통과, 아니면 오류로 기록.
@@ -628,7 +628,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 7. 결과: `{ total, success, failed, warnings }` → IF가 `interface_job.status`(SUCCESS / PARTIAL / FAILED) 결정.
 8. 이벤트: 행마다 `MasterDataChanged`를 쌓지 않고 업로드 1건당 `MasterDataChanged{changeType: BULK, entityType, count}` 1건.
 
-**템플릿 컬럼 예 (품목)**: `item_code*`, `item_name*`, `item_type*`, `item_class`, `spec`, `base_uom_code*`, `secondary_uom_code`, `catch_weight`, `cw_expected_factor`, `cw_tolerance_pct`, `lot_controlled`, `shelf_life_days`, `customer_part_no`, `drawing_no`, `name_en`, `name_vi`, `ext.*`(확장 속성 열은 `ext.` 접두).
+**템플릿 컬럼 예 (품목)**: `item_code*`, `item_name*`, `item_type*`, `item_class`, `spec`, `base_unit_code*`, `secondary_unit_code`, `catch_weight`, `cw_expected_factor`, `cw_tolerance_pct`, `lot_controlled`, `shelf_life_days`, `customer_part_no`, `drawing_no`, `name_en`, `name_vi`, `ext.*`(확장 속성 열은 `ext.` 접두).
 
 ### MD 공통 조회 서비스 (다른 파트가 호출)
 
@@ -636,7 +636,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 |---|---|---|
 | `MdQuery.item(itemId)` / `itemByCode(code)` | 품목(활성 여부 포함) | 전체 |
 | `ItemPolicyQuery.resolve(itemId, siteId)` | 상속이 풀린 품목 정책(§4.4) | LOT, INV, WO, PRD, QC |
-| `MdQuery.effectiveBom(itemId, asOf)` | 유효 BOM 헤더 + 라인 | WO, UOM |
+| `MdQuery.effectiveBom(itemId, asOf)` | 유효 BOM 헤더 + 라인 | WO, UNIT |
 | `MdQuery.effectiveRouting(itemId, siteId, asOf)` | 유효 라우팅 + 공정 + 허용 설비 | WO |
 | `MdQuery.effectiveInspectionSpec(itemId, inspType, operationId, asOf)` | 유효 검사기준 + 항목 | QC |
 | `MdQuery.lineSideLocation(workCenterId)` | 라인 사이드 로케이션 | INV, PRD |
@@ -663,7 +663,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | BR-MD-07 | 작업지시·검사 의뢰는 확정 시 기준정보를 복사(스냅샷)한다. MD 변경은 진행 중 문서에 영향을 주지 않는다 | 설계 규칙 |
 | BR-MD-08 | 같은 대상(BOM: 품목, 라우팅: 품목·사이트, 검사기준: 품목·유형·공정)의 APPROVED 버전 유효기간은 겹치지 않는다. 새 승인 시 이전 버전 종료일을 자동으로 자른다 | 코어 강제 + 설정 |
 | BR-MD-09 | BOM은 순환할 수 없고 상위 품목을 자기 하위로 둘 수 없다. 전개 깊이는 `md.bom_max_depth` 이하 | 코어 강제 |
-| BR-MD-10 | BOM 단위·공정 단위·기준 단위 검증은 `MasterDataValidator`(UOM 구현)가 통과해야 저장된다 | 코어 강제 |
+| BR-MD-10 | BOM 단위·공정 단위·기준 단위 검증은 `MasterDataValidator`(UNIT 구현)가 통과해야 저장된다 | 코어 강제 |
 | BR-MD-11 | 라우팅의 마지막 공정만 `is_receipt_point = true`다(1차). 서버가 자동 설정한다 | 코어 강제 |
 | BR-MD-12 | 라우팅 공정의 수행 범위는 AREA(필수) → 라인(선택) → 허용 설비(선택) 순으로 좁아진다. 라인은 그 AREA 소속, 허용 설비는 그 라인(라인이 없으면 그 AREA 아래 라인) 소속이어야 한다. 허용 설비가 없으면 범위 안의 모든 활성 설비 허용 | 코어 강제 |
 | BR-MD-13 | 근무조가 자정을 넘으면 업무 일자는 근무조 시작일이다 | 코어 강제 |
@@ -694,7 +694,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | `md.auto_create_default_location` | TENANT | true | 창고 생성 시 기본 로케이션 생성 |
 | `md.import_commit_unit` | TENANT | ROW | 엑셀 일괄 등록 커밋 단위 ROW / ALL |
 | `md.import_max_rows` | TENANT | 5000 | 엑셀 1회 최대 행 수 |
-| `md.explode_use_requirement_calc` | TENANT | false | BOM 전개 화면에서 UOM 소요량 계산 사용 |
+| `md.explode_use_requirement_calc` | TENANT | false | BOM 전개 화면에서 UNIT 소요량 계산 사용 |
 | `md.default_lot_gen_rule_rm` | SITE | PER_RECEIPT_LINE | `item_site.lot_gen_rule` 상속값(RM) |
 | `md.default_lot_gen_rule_prod` | SITE | PER_WO | 상속값(SF·FG) |
 | `md.default_qc_on_receipt` | SITE | false | 상속값 |
@@ -737,7 +737,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 
 | 화면 ID | 이름 | 사용자 | 주요 항목·동작 |
 |---|---|---|---|
-| W-MD-01 | 품목 관리 | 기준정보 담당 | 목록(코드·이름·유형·기준 단위·활성), 상세 탭(기본·단위[UOM 화면 W-UOM-02 연결]·사이트별 정책·번역), 비활성·활성, 엑셀 다운로드 |
+| W-MD-01 | 품목 관리 | 기준정보 담당 | 목록(코드·이름·유형·기준 단위·활성), 상세 탭(기본·단위[UNIT 화면 W-UNIT-02 연결]·사이트별 정책·번역), 비활성·활성, 엑셀 다운로드 |
 | W-MD-02 | 품목-사이트 설정 | 기준정보 담당 | 사이트 선택 → 정책 편집. 각 값 옆에 "상속값" 표시와 "상속으로 되돌리기" 버튼. 기본 창고·BOM·라우팅 선택 |
 | W-MD-03 | BOM 관리 | 기준정보 담당 | 품목 선택 → 리비전 목록(상태·유효기간), 라인 편집(DRAFT만), 새 리비전 복사, 승인·폐기, 정전개 트리, 역전개(사용처), 리비전 비교(추가·삭제·수량 변경 강조) |
 | W-MD-04 | 공정 관리 | 기준정보 담당 | 공정 코드·이름·분류·기본 LOT 정책·공정검사 기본값 |
@@ -758,23 +758,23 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 
 | 메서드 | 경로 | 기능 ID | 요청 주요 필드 | 응답 주요 필드 |
 |---|---|---|---|---|
-| GET | `/api/v1/md/items` | MD-F01 | `q, itemType, isActive, page, size, sort` | `items[{id, itemCode, itemName, itemType, baseUom, isActive}]` |
-| POST | `/api/v1/md/items` | MD-F01 | `clientRequestId, itemCode, itemName, itemType, baseUom, catchWeight, lotControlled, shelfLifeDays, translations, siteIds` | `id, version, itemSites[]` |
+| GET | `/api/v1/md/items` | MD-F01 | `q, itemType, isActive, page, size, sort` | `items[{id, itemCode, itemName, itemType, baseUnit, isActive}]` |
+| POST | `/api/v1/md/items` | MD-F01 | `clientRequestId, itemCode, itemName, itemType, baseUnit, catchWeight, lotControlled, shelfLifeDays, translations, siteIds` | `id, version, itemSites[]` |
 | PATCH | `/api/v1/md/items/{id}` | MD-F01 | `clientRequestId, version, 변경 필드` | `id, version` |
 | POST | `/api/v1/md/items/{id}/deactivate` | MD-F01 | `clientRequestId, version, reason, confirmWarnings` | `id, isActive, warnings[]` |
 | GET/PUT | `/api/v1/md/items/{itemId}/sites/{siteId}` | MD-F02 | 정책 컬럼(NULL = 상속), `version` | `itemSite, version` |
 | GET | `/api/v1/md/items/{itemId}/sites/{siteId}/policy` | MD-F02 | – | 상속이 풀린 정책 + 값 출처(`ITEM_SITE`/`SITE`/`TENANT`/`SYSTEM`) |
 | GET | `/api/v1/md/items/{id}/where-used` | MD-F03 | `asOf` | `boms[{bomId, parentItem, revNo, status}]` |
-| POST | `/api/v1/md/boms` | MD-F03 | `clientRequestId, itemId, validFrom, validTo, baseQty{value,uom}, lines[]` | `id, revNo, status, version` |
+| POST | `/api/v1/md/boms` | MD-F03 | `clientRequestId, itemId, validFrom, validTo, baseQty{value,unit}, lines[]` | `id, revNo, status, version` |
 | PATCH | `/api/v1/md/boms/{id}` | MD-F03 | `version, header, lines[](전체 교체)` | `id, version` |
 | DELETE | `/api/v1/md/boms/{id}` | MD-F03 | `version` (DRAFT만) | 204 |
 | POST | `/api/v1/md/boms/{id}/copy` | MD-F03 | `clientRequestId, validFrom` | `id, revNo` |
 | POST | `/api/v1/md/boms/{id}/approve` | MD-F03 | `clientRequestId, version, confirmWarnings` | `id, status, truncatedRevisions[]` |
 | POST | `/api/v1/md/boms/{id}/obsolete` | MD-F03 | `clientRequestId, version, reason` | `id, status, validTo` |
-| GET | `/api/v1/md/boms/{id}/explode` | MD-F03 | `asOf, qty{value,uom}, levels` | `tree[{level, item, qtyPer, uom, lossRate, opSeq, childBomId}]` |
+| GET | `/api/v1/md/boms/{id}/explode` | MD-F03 | `asOf, qty{value,unit}, levels` | `tree[{level, item, qtyPer, unit, lossRate, opSeq, childBomId}]` |
 | GET | `/api/v1/md/boms/effective` | MD-F03 | `itemId, asOf` | 유효 BOM |
 | POST/PATCH | `/api/v1/md/operations` | MD-F04 | `opCode, opName, opCategory, defaultLotPolicy, defaultQcRequired` | `id, version` |
-| POST | `/api/v1/md/routings` | MD-F05 | `clientRequestId, itemId, validFrom, operations[{opSeq, operationId, workCenterId, lotPolicy, allowSplit, allowMerge, qcRequired, opUom, stdCycleSec, receiptWarehouseId, receiptLocationId, equipments[]}]` (사이트는 `X-Site-Id`) | `id, revNo, status` |
+| POST | `/api/v1/md/routings` | MD-F05 | `clientRequestId, itemId, validFrom, operations[{opSeq, operationId, workCenterId, lotPolicy, allowSplit, allowMerge, qcRequired, opUnit, stdCycleSec, receiptWarehouseId, receiptLocationId, equipments[]}]` (사이트는 `X-Site-Id`) | `id, revNo, status` |
 | PATCH | `/api/v1/md/routings/{id}` | MD-F05 | `version, header, operations[](전체 교체)` | `id, version` |
 | POST | `/api/v1/md/routings/{id}/copy` · `/approve` · `/obsolete` | MD-F05 | BOM과 같음 | BOM과 같음 |
 | GET | `/api/v1/md/routings/effective` | MD-F05 | `itemId, asOf` (+`X-Site-Id`) | 유효 라우팅 |
@@ -812,7 +812,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | `MasterDataChanged` (**v1.0 추가**, 03 §8에 등록 요청 — OI-MD-09) | 기준정보 생성·수정·비활성·활성·승인·폐기·일괄 등록 커밋 | `entityType`(ITEM, ITEM_SITE, BOM, OPERATION, ROUTING, WORK_CENTER, EQUIPMENT, WAREHOUSE, LOCATION, WORKER, SHIFT, DEFECT_CODE, PARTNER, INSP_SPEC), `entityId`, `code`, `changeType`(CREATED, UPDATED, DEACTIVATED, ACTIVATED, APPROVED, OBSOLETED, BULK), `revNo`(버전 문서), `siteId`(사이트 소속), `count`(BULK) |
 
 - `aggregate = { type: entityType, id: entityId, no: code }`.
-- 주요 구독(예정): UOM(단위·환산 캐시 무효화), 각 파트 조회 캐시 무효화, IF(2차 ERP 기준정보 역송신·설비 라벨 자동 출력 선택).
+- 주요 구독(예정): UNIT(단위·환산 캐시 무효화), 각 파트 조회 캐시 무효화, IF(2차 ERP 기준정보 역송신·설비 라벨 자동 출력 선택).
 - 버전 문서 승인을 따로 구독하고 싶으면 `changeType = APPROVED`로 거른다. 별도 `BomApproved` 같은 이벤트는 두지 않는다.
 
 ### 12.2 구독
@@ -884,14 +884,14 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | MD-E060 | `md.error.import_ref_not_found` | 엑셀 참조 코드를 찾을 수 없음 |
 
 - WARN 코드(`md.warn.*`)는 409 `warnings[]`로 돌려주고 `confirmWarnings: true` 재요청 시 통과한다(03 §4.13).
-- `MasterDataValidator` 구현이 돌려준 오류는 구현 파트의 코드(UOM-E005 등)를 그대로 쓴다.
+- `MasterDataValidator` 구현이 돌려준 오류는 구현 파트의 코드(UNIT-E005 등)를 그대로 쓴다.
 
 ---
 
 ## 14. DDL
 
 > MariaDB 10.11. PLT §14.1의 공통 규칙(DECIMAL 정밀도, 코드 컬럼 정렬 규칙)과 `site`, `app_user`를 사용한다.
-> 실행 순서상 UOM은 MD 뒤이므로 `uom`을 가리키는 컬럼은 FK 없이 `uuid` + 주석 `-- ref: uom(id)`로 둔다. UOM의 `item_uom.item_id`가 `item(id)`를 FK로 참조한다.
+> 실행 순서상 UNIT은 MD 뒤이므로 `unit`을 가리키는 컬럼은 FK 없이 `uuid` + 주석 `-- ref: unit(id)`로 둔다. UNIT의 `item_unit.item_id`가 `item(id)`를 FK로 참조한다.
 > 다른 파트(LOT, INV, WO, PRD, QC)는 이 테이블들을 ALTER 하지 않는다.
 
 ### 14.1 공정·공장 구조
@@ -1126,8 +1126,8 @@ CREATE TABLE item (
     item_type           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- 공통코드 ITEM_TYPE: RM / SF / FG + 고객사 추가
     item_class          varchar(2) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- LOT·재고 분류 RM / SF / FG (lot.lot_class 의 원천)
     spec                varchar(200),
-    base_uom_id         uuid NOT NULL,               -- ref: uom(id)
-    secondary_uom_id    uuid,                               -- ref: uom(id)
+    base_unit_id         uuid NOT NULL,               -- ref: unit(id)
+    secondary_unit_id    uuid,                               -- ref: unit(id)
     catch_weight        boolean NOT NULL DEFAULT false,
     cw_expected_factor  decimal(38,18) CHECK (cw_expected_factor > 0),                           -- 1 기준 단위당 보조 단위 기대값
     cw_tolerance_pct    decimal(7,4),                             -- 3.0000 = ±3%
@@ -1145,7 +1145,7 @@ CREATE TABLE item (
     CONSTRAINT ck_item_class CHECK (item_class IN ('RM','SF','FG')),
     CONSTRAINT ck_item_std_type CHECK (item_type NOT IN ('RM','SF','FG') OR item_type = item_class),
     CONSTRAINT ck_item_cw CHECK (NOT catch_weight OR
-        (secondary_uom_id IS NOT NULL AND cw_expected_factor IS NOT NULL AND cw_tolerance_pct IS NOT NULL)),
+        (secondary_unit_id IS NOT NULL AND cw_expected_factor IS NOT NULL AND cw_tolerance_pct IS NOT NULL)),
     CONSTRAINT ck_item_cw_pct CHECK (cw_tolerance_pct IS NULL OR cw_tolerance_pct >= 0),
     CONSTRAINT ck_item_shelf_life CHECK (shelf_life_days IS NULL OR shelf_life_days > 0),
     CONSTRAINT ck_item_source CHECK (source IN ('MANUAL','EXCEL','ERP'))
@@ -1166,7 +1166,7 @@ CREATE TABLE bom_header (
     valid_from          date        NOT NULL,
     valid_to            date,                                             -- NULL = 무기한
     base_qty            decimal(18,6) NOT NULL DEFAULT 1,
-    base_uom_id         uuid NOT NULL,                             -- ref: uom(id). 상위 품목 기준 단위
+    base_unit_id         uuid NOT NULL,                             -- ref: unit(id). 상위 품목 기준 단위
     description         text,
     change_reason       text,
     source              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
@@ -1196,8 +1196,8 @@ CREATE TABLE bom_line (
     bom_id              uuid NOT NULL,
     line_no             int NOT NULL,               -- 10, 20, 30 ...
     child_item_id       uuid NOT NULL,
-    qty_per             decimal(18,6) NOT NULL,               -- base_qty 당 소요량 (uom_id 단위)
-    uom_id              uuid NOT NULL,               -- ref: uom(id). 라인 소요량 단위
+    qty_per             decimal(18,6) NOT NULL,               -- base_qty 당 소요량 (unit_id 단위)
+    unit_id              uuid NOT NULL,               -- ref: unit(id). 라인 소요량 단위
     loss_rate           decimal(7,4) NOT NULL DEFAULT 0,     -- 0.0300 = 3%
     op_seq              int,                            -- 투입 공정 (라우팅 op_seq). NULL = 첫 공정
     consumption_method  varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                        -- NULL = item_site 설정 따름. SCAN / BACKFLUSH
@@ -1263,8 +1263,8 @@ CREATE TABLE routing_operation (
     allow_merge           boolean NOT NULL DEFAULT false,
     is_receipt_point      boolean NOT NULL DEFAULT false, -- 1차: 마지막 공정만 true (BR-MD-11, 서버 자동)
     qc_required           boolean NOT NULL DEFAULT false, -- 공정검사 의뢰 자동 생성
-    op_uom_id             uuid,                             -- ref: uom(id). NULL = 품목 기준 단위
-    std_cycle_sec         decimal(12,3),                    -- 2차 OEE: op_uom 1단위당 표준 시간(초)
+    op_unit_id             uuid,                             -- ref: unit(id). NULL = 품목 기준 단위
+    std_cycle_sec         decimal(12,3),                    -- 2차 OEE: op_unit 1단위당 표준 시간(초)
     receipt_warehouse_id  uuid,
     receipt_location_id   uuid,
     description           text,
@@ -1413,7 +1413,7 @@ CREATE TABLE inspection_spec_item (
     target_value        decimal(18,6),
     lsl                 decimal(18,6),                      -- 하한 규격
     usl                 decimal(18,6),                      -- 상한 규격
-    uom_id              uuid,                               -- ref: uom(id). 측정 단위 (BR-UOM-12)
+    unit_id              uuid,                               -- ref: unit(id). 측정 단위 (BR-UNIT-12)
     decimals            smallint,
     is_critical         boolean NOT NULL DEFAULT false, -- 불합격 시 전체 불합격 제안
     instrument          varchar(100),                       -- 측정기
@@ -1446,15 +1446,15 @@ CREATE TABLE inspection_spec_item (
 |---|---|---|
 | TS-MD-01 | 품목 `BRK-100`(FG, 기준 EA) 등록, 사이트 2개 | `item` 1건, `item_site` 2건(정책 NULL), `MasterDataChanged(CREATED)` |
 | TS-MD-02 | 같은 코드로 다시 등록 | MD-E001 |
-| TS-MD-03 | 기준 단위를 BOX(PACKAGE 차원)로 품목 등록 | UOM 검증기 오류 UOM-E002 계열(BR-UOM-03), 저장 안 됨 |
-| TS-MD-04 | UOM 검증기가 등록되지 않은 상태로 품목 저장 | MD-E040 |
-| TS-MD-05 | 재고가 있는 품목의 기준 단위 변경 | INV 검증기 오류(UOM-E007), 저장 안 됨 |
+| TS-MD-03 | 기준 단위를 BOX(PACKAGE 차원)로 품목 등록 | UNIT 검증기 오류 UNIT-E002 계열(BR-UNIT-03), 저장 안 됨 |
+| TS-MD-04 | UNIT 검증기가 등록되지 않은 상태로 품목 저장 | MD-E040 |
+| TS-MD-05 | 재고가 있는 품목의 기준 단위 변경 | INV 검증기 오류(UNIT-E007), 저장 안 됨 |
 | TS-MD-06 | 추가 유형 CONSUMABLE(분류 RM) 품목 등록 | `item_type = CONSUMABLE`, `item_class = RM`. LOT 생성 시 `lot_class = RM` |
 | TS-MD-07 | `item_site.lot_gen_rule = PER_QTY`, `lot_size` 없음 | MD-E012 (DB CHECK도 거부) |
 | TS-MD-08 | `item_site.issue_rule` NULL, 사이트 설정 `md.default_issue_rule = FEFO` | `ItemPolicyQuery.resolve` 결과 FEFO, 출처 SITE |
 | TS-MD-09 | BOM A(FG) → B(SF) → C(RM) 승인 후 C의 BOM(분류 RM, `md.allow_rm_bom = true`)에 A 추가 | MD-E026, 경로 `C → A → B → C` 표시 |
 | TS-MD-10 | BOM 라인 하위 품목 = 상위 품목 | MD-E023 |
-| TS-MD-11 | BOM 라인 단위 KG, 하위 품목 기준 EA, 품목 환산 없음 | UOM-E001(검증기), 저장 안 됨 |
+| TS-MD-11 | BOM 라인 단위 KG, 하위 품목 기준 EA, 품목 환산 없음 | UNIT-E001(검증기), 저장 안 됨 |
 | TS-MD-12 | BOM Rev1(2026-01-01~무기한) 승인 상태에서 Rev2(2026-07-01~) 승인 | Rev1 `valid_to = 2026-06-30`, Rev2 APPROVED, 감사로그 2건 |
 | TS-MD-13 | Rev2(2026-07-01~) 승인 상태에서 Rev3(2026-06-01~) 승인 | MD-E009 (자동 정리 불가) |
 | TS-MD-14 | APPROVED BOM 라인 수정 요청 | MD-E005 |
@@ -1462,7 +1462,7 @@ CREATE TABLE inspection_spec_item (
 | TS-MD-16 | `md.approval_self_allowed = false`에서 작성자가 승인 | MD-E029 |
 | TS-MD-17 | 라우팅 10 프레스(L1) → 20 용접(L1) → 30 도장(L2) 저장 | 30번 공정만 `is_receipt_point = true` 자동 설정 |
 | TS-MD-18 | 라우팅 공정 라인 L1에 L2 소속 설비 지정 | MD-E037 |
-| TS-MD-19 | 공정 단위 SHOT, 품목 기준 EA, 품목 환산 1 SHOT = 4 EA 있음 / 없음 | 있음: 저장 성공. 없음: UOM-E005 |
+| TS-MD-19 | 공정 단위 SHOT, 품목 기준 EA, 품목 환산 1 SHOT = 4 EA 있음 / 없음 | 있음: 저장 성공. 없음: UNIT-E005 |
 | TS-MD-20 | `qc_required` 공정에 IN_PROCESS 검사기준 없이 라우팅 승인 | 409 경고 MD-E041 → `confirmWarnings: true` 재요청 시 승인 |
 | TS-MD-21 | 유효 라우팅 조회: Rev1(1/1~6/30), Rev2(7/1~), `asOf = 2026-07-15` | Rev2 반환. `item_site.default_routing_id = Rev1`이면 Rev1이 7/15에 유효하지 않으므로 Rev2 |
 | TS-MD-22 | 근무조 야간 22:00~06:00, `at` = 사이트 현지 2026-12-04 02:00 | `crosses_midnight = true`, 업무 일자 2026-12-03 |
@@ -1495,7 +1495,7 @@ CREATE TABLE inspection_spec_item (
 | OI-MD-05 | 설비 실시간 상태(가동·정지·고장) | 2차 별도 테이블(`equipment_state_log`). 1차는 `is_active`만 |
 | OI-MD-06 | 라우팅 중간 생산입고 지점 | 1차 마지막 공정만. 중간 보관은 반제품 품목으로 분리(BR-LOT-14 기존 규칙) |
 | OI-MD-07 | 품목 정책 설정 키 이름 공간 | 상속 키는 `md.default_*`. 다른 파트는 같은 의미의 키를 만들지 않고 `ItemPolicyQuery`를 사용 |
-| OI-MD-08 | 대체 자재·고정 소요량(셋업 로스) | 2차 `bom_line_substitute` 테이블, `bom_line.is_fixed_qty`(UOM 소요량 계산 변경 동반) |
+| OI-MD-08 | 대체 자재·고정 소요량(셋업 로스) | 2차 `bom_line_substitute` 테이블, `bom_line.is_fixed_qty`(UNIT 소요량 계산 변경 동반) |
 | OI-MD-09 | 03 §8에 `MasterDataChanged` 이벤트 등록 필요 | 본 문서 §12 정의 |
 | OI-MD-10 | 불량 코드를 여러 공정에 적용 | 1차 단일 `operation_id`(NULL = 전체). 필요 시 2차 매핑 테이블 |
 | OI-MD-11 | 작업자 소속이 여러 공장인 경우 | 1차 공장별 작업자 행(같은 사원증 불가 → 사원증 번호에 공장 접두 권장). 2차 `worker_site` 매핑 |
@@ -1509,3 +1509,4 @@ CREATE TABLE inspection_spec_item (
 | v1.0 | 2026-12-03 | 통합본 작성. SPEC-LOT-001·SPEC-UOM-001의 `item_site`·`routing_operation`·`item`·`bom` 확장 컬럼(ALTER)을 MD 소유 CREATE TABLE로 통합. `routing_op_equipment` 추가, `MasterDataValidator` SPI·`MasterDataChanged` 이벤트 정의 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
 | v1.2 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07). routing_operation.area_id 추가·work_center_id NULL 허용, LINE은 AREA 소속 필수(ck_work_center_level), 검증·BR-MD-12·오류 문구 갱신 |
+| v1.3 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

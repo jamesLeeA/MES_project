@@ -3,11 +3,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-PLT |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 처리흐름 | [FLOW-PLT 플랫폼 공통 처리흐름](../04_처리흐름/FLOW-PLT_플랫폼공통.md) |
-| 관련 문서 | [01 개발범위 정의서](../01_개발범위/01_개발범위_정의서.md) · [SPEC-UOM](SPEC-UOM_단위.md) · [SPEC-IF](SPEC-IF_연동출력.md) |
+| 관련 문서 | [01 개발범위 정의서](../01_개발범위/01_개발범위_정의서.md) · [SPEC-UNIT](SPEC-UNIT_단위.md) · [SPEC-IF](SPEC-IF_연동출력.md) |
 
 > PLT는 모든 파트가 쓰는 **바닥 층**이다. 테넌트 격리, 로그인, 권한, 다국어, 설정, 채번, 감사로그, 이벤트(outbox), 멱등성, 오류 응답을 한 곳에서 제공한다.
 > PLT는 다른 파트를 호출하지 않는다(호출 방향의 끝). 다른 파트의 정보가 필요하면 PLT가 정의한 인터페이스(SPI)를 그 파트가 구현한다.
@@ -42,7 +42,7 @@
 | 확장 | 사이트별 역할 | S | `user_role`에 사이트 범위 추가 |
 
 ### 1.3 제외
-- 품목·작업자·근무조 등 기준정보(MD), 단위(UOM), 외부 API 키(IF-F06)는 각 파트가 담당한다.
+- 품목·작업자·근무조 등 기준정보(MD), 단위(UNIT), 외부 API 키(IF-F06)는 각 파트가 담당한다.
 - 화면 메뉴 구성(프런트엔드 라우팅)은 권한 코드로 제어만 하고 이 문서에서 정의하지 않는다.
 
 ---
@@ -146,7 +146,7 @@ erDiagram
 | 구분 | 대상 테이블 | 적용 기반 클래스 | 읽기 조건 | 쓰기 조건 |
 |---|---|---|---|---|
 | 테넌트 전용 | site, app_user, user_role, user_site, i18n_message_override, numbering_sequence, client_request_log, outbox_event, outbox_delivery, (다른 파트 대부분) | `TenantRepository` | `tenant_id = 현재 테넌트` | 같음. INSERT는 `tenant_id`를 요청 테넌트로 채움 |
-| 공통+테넌트 | role, permission, role_permission, code_group, code_value, i18n_text, config_value, numbering_rule, (UOM `uom`, IF `label_template`) | `SharedRepository` | `tenant_id IS NULL` 행 + 자기 테넌트 행 | 테넌트 컨텍스트: 자기 행만 / 시스템 컨텍스트: NULL 행만 |
+| 공통+테넌트 | role, permission, role_permission, code_group, code_value, i18n_text, config_value, numbering_rule, (UNIT `unit`, IF `label_template`) | `SharedRepository` | `tenant_id IS NULL` 행 + 자기 테넌트 행 | 테넌트 컨텍스트: 자기 행만 / 시스템 컨텍스트: NULL 행만 |
 | 특수 | tenant | `TenantRepository`(개별 규칙) | 자기 행(시스템 컨텍스트는 전체) | 수정: 자기 행 / 생성·삭제: 시스템 컨텍스트 |
 | 특수 | audit_log | `AuditRepository` | 자기 행 (NULL 행은 시스템 컨텍스트만) | 추가만 (트리거가 UPDATE·DELETE 차단) |
 
@@ -200,7 +200,7 @@ stateDiagram-v2
 | 2 | 트랜잭션 시작·컨텍스트 설정 | `START TRANSACTION`(접속에 `READ COMMITTED`, `innodb_lock_wait_timeout=5` 설정됨) → `RequestContext`에 테넌트·사용자·사이트 설정 | – |
 | 3 | 사이트·권한 검사 | `X-Site-Id`가 `user_site`에 있는지, 기능 권한 코드 보유 | `PLT-E003`(403), `PLT-E002`(403) |
 | 4 | 멱등성 | `IdempotencyService.run(clientRequestId, op, fn)`. 이미 처리된 ID면 저장 응답 반환 후 종료 | 누락 `PLT-E011`, 다른 내용 `PLT-E016`, 처리 중 대기 초과 `PLT-E013` |
-| 5 | 단위 환산 | 입력 `Quantity`를 `UomService.toBase`로 기준 단위 변환 | `UOM-E00x` |
+| 5 | 단위 환산 | 입력 `Quantity`를 `UnitService.toBase`로 기준 단위 변환 | `UNIT-E00x` |
 | 6 | 검증 | 형식·참조·업무 규칙 검증(잠금 없이 가능한 것). WARN 규칙은 모아 둔다 | 각 파트 오류 코드(422). 경고가 있고 `confirmWarnings`가 아니면 409 + `warnings` (`PLT-E019`) |
 | 7 | 잠금 | 고정 순서로 `SELECT … FOR UPDATE` (§6.0.2). 잠금 후 상태·수량을 **다시** 확인 | `PLT-E014`(409) |
 | 8 | 처리 | 업무 데이터 변경, 채번(`NumberingService.next`), 이력, 감사로그(`AuditService.record`) | 롤백 |
@@ -218,7 +218,7 @@ stateDiagram-v2
   "code": "PRD-E006",
   "messageKey": "prd.error.qty_exceeded",
   "message": "실적 수량이 남은 수량보다 많습니다.",
-  "details": { "remainingQty": { "value": "20", "uom": "EA" } },
+  "details": { "remainingQty": { "value": "20", "unit": "EA" } },
   "traceId": "0193a8f2…"
 }
 ```
@@ -933,7 +933,7 @@ CREATE TABLE permission (
     id                 uuid PRIMARY KEY DEFAULT uuid(),
     tenant_id          uuid,     -- NULL = 패키지 권한 (애플리케이션이 기동 시 등록)
     permission_code    varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- {PART}_{ACTION}
-    part_code          varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- PLT, MD, UOM, INV, LOT, WO, PRD, QC, IF, (확장 모듈)
+    part_code          varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- PLT, MD, UNIT, INV, LOT, WO, PRD, QC, IF, (확장 모듈)
     name_key           varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- 화면 표시 메시지 키
     is_active          boolean NOT NULL DEFAULT true,
     created_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
@@ -1035,7 +1035,7 @@ CREATE INDEX ix_code_value_group ON code_value (code_group_id, sort_order);
 CREATE TABLE i18n_text (
     id           uuid PRIMARY KEY DEFAULT uuid(),
     tenant_id    uuid,           -- NULL = 시스템 공통 데이터 번역 (표준 단위 등)
-    entity_type  varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                        -- ITEM, UOM, CODE_VALUE, DEFECT_CODE, OPERATION ...
+    entity_type  varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                        -- ITEM, UNIT, CODE_VALUE, DEFECT_CODE, OPERATION ...
     entity_id    uuid NOT NULL,
     field        varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                        -- name, symbol, description ...
     lang         varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -1386,3 +1386,4 @@ JOIN code_group g ON g.group_code = v.grp AND g.tenant_id IS NULL;
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. v0.1 LOT 명세의 채번·멱등성·outbox·RLS 내용을 PLT로 옮기고 확장 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
+| v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

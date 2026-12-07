@@ -1,11 +1,11 @@
 // 05 파트별 운영명세서 — docs/tools/parts/{PART}.json 요약으로 생성
 pres.title = "MES 파트별 운영명세서";
 const _fs = require("fs"), _path = require("path");
-const PART_ORDER = ["PLT", "MD", "UOM", "INV", "LOT", "WO", "PRD", "QC", "IF"];
+const PART_ORDER = ["PLT", "MD", "UNIT", "INV", "LOT", "WO", "PRD", "QC", "IF"];
 const PARTS_DIR = process.env.PARTS_JSON || _path.join(process.cwd(), "parts");
 const PJ = PART_ORDER.map((p) => JSON.parse(_fs.readFileSync(_path.join(PARTS_DIR, p + ".json"), "utf8")));
 const STAGE = { C: ["1차", "key"], S: ["2차", "task"], A: ["3차", "soft"] };
-const SPECFILE = { PLT: "SPEC-PLT_플랫폼공통", MD: "SPEC-MD_기준정보", UOM: "SPEC-UOM_단위", INV: "SPEC-INV_재고출하", LOT: "SPEC-LOT_LOT추적", WO: "SPEC-WO_작업지시", PRD: "SPEC-PRD_생산실적", QC: "SPEC-QC_품질검사", IF: "SPEC-IF_연동출력" };
+const SPECFILE = { PLT: "SPEC-PLT_플랫폼공통", MD: "SPEC-MD_기준정보", UNIT: "SPEC-UNIT_단위", INV: "SPEC-INV_재고출하", LOT: "SPEC-LOT_LOT추적", WO: "SPEC-WO_작업지시", PRD: "SPEC-PRD_생산실적", QC: "SPEC-QC_품질검사", IF: "SPEC-IF_연동출력" };
 function cut(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 function rowsTable(s, head, rows, x, y, colW, o = {}) {
   if (!rows.length) return;

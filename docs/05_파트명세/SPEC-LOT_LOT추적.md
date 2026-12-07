@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-LOT |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-LOT LOT·추적 처리흐름](../04_처리흐름/FLOW-LOT_LOT추적.md) |
@@ -138,7 +138,7 @@ erDiagram
     ITEM ||--o{ LOT : "품목"
     SITE ||--o{ LOT : "공장"
     PARTNER ||--o{ LOT : "공급사"
-    UOM ||--o{ LOT : "기준 단위"
+    UNIT ||--o{ LOT : "기준 단위"
     LOT ||--o{ LOT_STATUS_HISTORY : "상태 이력"
     LOT ||--o{ LOT_GENEALOGY : "부모"
     LOT ||--o{ LOT_GENEALOGY : "자식"
@@ -162,7 +162,7 @@ erDiagram
 | `stage`, `status`, `op_state` | §5 상태 모델 |
 | `is_default` | 기본 LOT 여부. 품목·사이트당 하나 |
 | `qty`, `qty2`, `initial_qty` | 현재 잔량(기준 단위), 보조 단위 실측 잔량, 생성 수량. STOCK: `qty` = INV 잔량 합계. PROCESS: 현재 공정 투입 가능 수량 |
-| `base_uom_id`, `qty2_uom_id`, `lot_date` | 생성 시점 기준·보조 단위 스냅샷, 번호 날짜 토큰의 업무 일자(사이트 현지) |
+| `base_unit_id`, `qty2_unit_id`, `lot_date` | 생성 시점 기준·보조 단위 스냅샷, 번호 날짜 토큰의 업무 일자(사이트 현지) |
 | `wo_id`, `current_wo_op_id` | 생산 LOT의 작업지시, PROCESS 단계의 현재 공정. WO가 LOT 뒤 순서라 FK 없음 |
 | `parent_lot_id`, `origin_doc_type`, `origin_doc_id` | 분할 원 LOT(조회 편의, 원본은 계보), 생성 근거 문서(RECEIPT_LINE, WIP_OP_RECORD, ADJUSTMENT, LOT_SPLIT 등) |
 | `supplier_id`, `supplier_lot_no`, `mfg_date`, `expiry_date`, `received_at` | 공급사, 공급사 LOT 번호, 제조일, 유효기간, 입고 시각 |
@@ -283,7 +283,7 @@ stateDiagram-v2
 
 1. 초기 상태 결정: PROCESS → AVAILABLE, op_state = QUEUED, current_wo_op_id = woOpId. STOCK이고 origin RECEIPT/ADJUST이며 `item_site.qc_on_receipt` → PENDING_QC. 그 밖 → AVAILABLE.
 2. LOT마다 `NumberingService.next('LOT_' + lotClass, ctx)`로 번호를 받는다(SPLIT은 `LOT_SPLIT`).
-3. `lot` INSERT (qty = initial_qty = qtyEach, base_uom_id = 품목 기준 단위).
+3. `lot` INSERT (qty = initial_qty = qtyEach, base_unit_id = 품목 기준 단위).
 4. `lot_status_history` INSERT (from NULL → 초기 상태, to_stage = stage, ref = originDoc).
 5. 라벨 요청 여부 = `printLabel` ?? `lot.auto_label_on_create`. 요청이면 LOT-F02 내부 처리(요청 행 + `LabelPrintRequested`).
 6. `OutboxService.append(LotCreated)`.
@@ -401,7 +401,7 @@ stateDiagram-v2
 3. PROCESS 단계면 현재 공정 `wo_operation.allow_split = true`, op_state = QUEUED 또는 PRD 내부 호출 → LOT-E010
 4. 분할 수량 > 0, **합계 < 원 LOT 잔량** (전량은 이동으로 처리) → LOT-E006
 5. STOCK이고 LOT이 여러 로케이션에 있으면 parts마다 `locationId` 필수, 해당 위치 잔량 ≥ 수량 → LOT-E033, LOT-E006
-6. 이중 단위 품목이면 `qty2` 필수 (`UomService.checkCatchWeight`) → UOM 오류
+6. 이중 단위 품목이면 `qty2` 필수 (`UnitService.checkCatchWeight`) → UNIT 오류
 
 **처리**
 
@@ -576,7 +576,7 @@ TENANT_ADMIN은 모든 LOT 권한을 가진다.
 | GET | `/api/v1/lot/lots/{id}/label-prints` | F02 | – | items[{printedAt, isReprint, reasonCode, status}] |
 | POST | `/api/v1/lot/lots/hold` | F04 | client_request_id, lotIds, reasonCode, memo, source, traceRef | results[{lotId, result, code}] |
 | POST | `/api/v1/lot/lots/release` | F04 | client_request_id, lotIds, reasonCode, memo | results[] |
-| POST | `/api/v1/lot/lots/{id}/split` | F05 | client_request_id, parts[{qty{value,uom}, qty2, locationId, status}], reasonCode, printLabel | children[{id, lotNo, qty}], parentQty |
+| POST | `/api/v1/lot/lots/{id}/split` | F05 | client_request_id, parts[{qty{value,unit}, qty2, locationId, status}], reasonCode, printLabel | children[{id, lotNo, qty}], parentQty |
 | POST | `/api/v1/lot/lots/merge` | F06 | client_request_id, lotIds, reasonCode, targetLocationId, printLabel | lot{id, lotNo, qty, expiryDate} |
 | GET | `/api/v1/lot/lots/{id}/trace` | F07 | direction, depth, includeReversed | nodes[], enrich{ops, inspections, shipments}, summary, truncated |
 | GET | `/api/v1/lot/trace/start-candidates` | F07 | lotNo 또는 supplierLotNo | items[{lotId, lotNo, itemCode}] |
@@ -623,7 +623,7 @@ SPI (LOT이 정의):
 
 | 이벤트 | 시점 | data 필드 |
 |---|---|---|
-| `LotCreated` | LOT 생성 (F01, F05·F06 자식·결과 LOT). 기본 LOT은 발행 안 함 | lotId, lotNo, itemId, lotClass, origin, stage, status, qty, uom, woId, supplierLotNo, expiryDate, originDoc |
+| `LotCreated` | LOT 생성 (F01, F05·F06 자식·결과 LOT). 기본 LOT은 발행 안 함 | lotId, lotNo, itemId, lotClass, origin, stage, status, qty, unit, woId, supplierLotNo, expiryDate, originDoc |
 | `LotStatusChanged` | 상태·단계 변경 | lotId, lotNo, fromStatus, toStatus, fromStage, toStage, reasonCode, holdSource, refDoc |
 | `LotSplit` | 분할 완료 | parentLotId, parentLotNo, children[{lotId, lotNo, qty}], reasonCode |
 | `LotMerged` | 병합 완료 | targetLotId, targetLotNo, sources[{lotId, lotNo, qty}] |
@@ -671,7 +671,7 @@ SPI (LOT이 정의):
 ```sql
 -- =====================================================================
 -- LOT 파트 DDL (MariaDB 10.11)
--- 선행: PLT(site, 공통 규칙 §14.1), MD(item, partner), UOM(uom)
+-- 선행: PLT(site, 공통 규칙 §14.1), MD(item, partner), UNIT(unit)
 -- 뒤 순서 파트(WO, QC, IF) 참조 컬럼은 FK 없이 uuid
 -- =====================================================================
 
@@ -690,8 +690,8 @@ CREATE TABLE lot (
     qty                   decimal(18,6) NOT NULL DEFAULT 0,
     qty2                  decimal(18,6),
     initial_qty           decimal(18,6) NOT NULL DEFAULT 0,
-    base_uom_id           uuid NOT NULL,
-    qty2_uom_id           uuid,
+    base_unit_id           uuid NOT NULL,
+    qty2_unit_id           uuid,
     lot_date              date         NOT NULL,
     wo_id                 uuid,                              -- ref: work_order(id)
     current_wo_op_id      uuid,                              -- ref: wo_operation(id)
@@ -747,8 +747,8 @@ CREATE TABLE lot (
     CONSTRAINT ck_lot_split_parent CHECK (origin <> 'SPLIT' OR parent_lot_id IS NOT NULL),
     CONSTRAINT fk_lot_site_id FOREIGN KEY (site_id) REFERENCES site(id),
     CONSTRAINT fk_lot_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_lot_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
-    CONSTRAINT fk_lot_qty2_uom_id FOREIGN KEY (qty2_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_lot_base_unit_id FOREIGN KEY (base_unit_id) REFERENCES unit(id),
+    CONSTRAINT fk_lot_qty2_unit_id FOREIGN KEY (qty2_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_lot_parent_lot_id FOREIGN KEY (parent_lot_id) REFERENCES lot(id),
     CONSTRAINT fk_lot_supplier_id FOREIGN KEY (supplier_id) REFERENCES partner(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -993,3 +993,4 @@ DELIMITER ;
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. v0.1(SPEC-LOT-001)에서 LOT 자체만 남기고 재고는 INV, 공정 실행은 PRD로 이관. 기본 LOT(`is_default`), 라벨 출력 요청 이벤트(`LabelPrintRequested`), `LotInventoryPort`, 보류 출처, 추적 함수 추가. 오류 코드 재배치 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
+| v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

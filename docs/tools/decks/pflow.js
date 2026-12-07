@@ -1,10 +1,10 @@
 // 04 파트별 처리흐름도 — 손으로 그린 흐름(HAND) + 요약 JSON의 흐름을 자동 배치
 pres.title = "MES 파트별 처리흐름도";
 const _fs = require("fs"), _path = require("path");
-const PART_ORDER = ["PLT", "MD", "UOM", "INV", "LOT", "WO", "PRD", "QC", "IF"];
+const PART_ORDER = ["PLT", "MD", "UNIT", "INV", "LOT", "WO", "PRD", "QC", "IF"];
 const PARTS_DIR = process.env.PARTS_JSON || _path.join(process.cwd(), "parts");
 const PJ = PART_ORDER.map((p) => JSON.parse(_fs.readFileSync(_path.join(PARTS_DIR, p + ".json"), "utf8")));
-const FLOWFILE = { PLT: "FLOW-PLT_플랫폼공통", MD: "FLOW-MD_기준정보", UOM: "FLOW-UOM_단위", INV: "FLOW-INV_재고출하", LOT: "FLOW-LOT_LOT추적", WO: "FLOW-WO_작업지시", PRD: "FLOW-PRD_생산실적", QC: "FLOW-QC_품질검사", IF: "FLOW-IF_연동출력" };
+const FLOWFILE = { PLT: "FLOW-PLT_플랫폼공통", MD: "FLOW-MD_기준정보", UNIT: "FLOW-UNIT_단위", INV: "FLOW-INV_재고출하", LOT: "FLOW-LOT_LOT추적", WO: "FLOW-WO_작업지시", PRD: "FLOW-PRD_생산실적", QC: "FLOW-QC_품질검사", IF: "FLOW-IF_연동출력" };
 let CUR_SEC = "";
 function cut(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 
@@ -39,7 +39,7 @@ const HAND = {
     ["production", "작업지시 · 공정 LOT 실행\nWipService"],
     ["lot", "LOT · 계보 · 추적 · 라벨\nLotService · TraceService"],
     ["inventory", "재고 트랜잭션 · 잔량\nInventoryService.post"],
-    ["platform", "테넌트 · 멱등성 · 채번 · outbox · UOM · 다국어"],
+    ["platform", "테넌트 · 멱등성 · 채번 · outbox · UNIT · 다국어"],
   ];
   const mw = 1.55, gap = (DW - 5 * mw) / 4, my = TOP + 0.95, mh = 1.7;
   const MX = (i) => DX + i * (mw + gap);
@@ -144,11 +144,11 @@ const HAND = {
   s.addNotes("Outbox 패턴을 쓰는 이유는 'DB에는 실적이 저장됐는데 ERP 전송 이벤트는 사라지는' 상황과 'ERP가 멈춰서 현장 실적 등록이 막히는' 상황을 동시에 막기 위해서입니다.\n초기에는 별도 메시지 브로커 없이 애플리케이션 내부 버스와 폴링 발행기로 시작하고, 이벤트 양이 늘거나 외부 시스템 구독이 많아지면 Kafka·RabbitMQ 같은 브로커로 바꿉니다. 발행기 인터페이스만 맞추면 업무 코드는 바뀌지 않습니다.\n발행이 끝난 outbox 행은 보관 기간(예: 30일) 후 별도 보관 테이블로 옮기거나 삭제합니다.");
 },
   ],
-  UOM: [
+  UNIT: [
     () => {
   const s = content("수량 입력에서 저장까지의 처리", CUR_SEC);
-  const steps = [["io", "API 입력", "{ value, uom }"], ["proc", "Quantity 생성", "값 + 단위"], ["proc", "입력 검증", "허용 단위 · 정수"], ["proc", "기준 단위 환산", "toBase(ctx)"], ["proc", "저장 반올림", "소수 6자리"], ["proc", "도메인 처리", "기준 단위만"], ["db", "저장", "기준 + 입력 원본"]];
-  const ex = ["\"value\": \"2\"\n\"uom\": \"BOX\"", "Quantity(2, BOX)", "BOX = 출하 허용\n정수 단위 OK", "f(BOX) = 24\n→ 48 EA", "48.000000 EA", "출하: 부호 −\n−48 EA", "qty_delta −48\ninput 2 BOX"];
+  const steps = [["io", "API 입력", "{ value, unit }"], ["proc", "Quantity 생성", "값 + 단위"], ["proc", "입력 검증", "허용 단위 · 정수"], ["proc", "기준 단위 환산", "toBase(ctx)"], ["proc", "저장 반올림", "소수 6자리"], ["proc", "도메인 처리", "기준 단위만"], ["db", "저장", "기준 + 입력 원본"]];
+  const ex = ["\"value\": \"2\"\n\"unit\": \"BOX\"", "Quantity(2, BOX)", "BOX = 출하 허용\n정수 단위 OK", "f(BOX) = 24\n→ 48 EA", "48.000000 EA", "출하: 부호 −\n−48 EA", "qty_delta −48\ninput 2 BOX"];
   const bw = 1.1, gap = (DW - 7 * bw) / 6, y = TOP + 0.35, bh = 0.85;
   txt(s, "처리 단계", DX, TOP, 3, 0.3, { size: 12, bold: true, color: C.text2 });
   txt(s, "예: 브래킷(기준 단위 EA, 1 BOX = 24 EA) 2 BOX 출하", DX, y + bh + 0.3, DW, 0.3, { size: 12, bold: true, color: C.text2 });
@@ -164,10 +164,10 @@ const HAND = {
   box(s, [{ text: "ERP 연동  ", options: { bold: true } }, { text: "입력 원본(2 BOX)을 남겨 두므로 ERP가 판매 단위로 수량을 요구해도 그대로 돌려줄 수 있습니다." }], DX, TOP + 4.6, DW, 0.6, "soft", { size: 12, align: "left", margin: 10 });
   panel(s, [
     ["문자열 수량", "API는 수량을 문자열로 받아 고정 소수로 바로 바꿉니다. JSON 숫자는 정밀도를 잃을 수 있습니다."],
-    ["허용 단위 확인", "품목의 용도별 단위(구매·투입·판매 등)에 없는 단위는 UOM-E008입니다."],
+    ["허용 단위 확인", "품목의 용도별 단위(구매·투입·판매 등)에 없는 단위는 UNIT-E008입니다."],
     ["환산 위치", "애플리케이션 서비스 입구에서 한 번만 환산합니다(공통 파이프라인 ③)."],
     ["반올림 한 번", "저장 직전에 6자리로 한 번만 반올림합니다. 표시용 반올림은 응답에서만 합니다."],
-    ["원본 보존", "input_uom과 input_qty를 트랜잭션에 함께 저장합니다."],
+    ["원본 보존", "input_unit과 input_qty를 트랜잭션에 함께 저장합니다."],
   ], { title: "구현 주석" });
   s.addNotes("모든 수량 입력은 이 7단계를 거칩니다. 예시는 브래킷 2 BOX 출하입니다.\n구현 팁: Quantity 값 객체에 단위가 다른 수량끼리 더하거나 빼면 예외를 내도록 만들어 두면, 단위를 섞어 계산하는 버그를 컴파일·테스트 단계에서 잡을 수 있습니다.\n언어별 고정 소수 타입: Java BigDecimal, C# decimal, Python Decimal, JavaScript는 decimal.js 같은 라이브러리. DB는 numeric(18,6).");
 },
@@ -189,17 +189,17 @@ const HAND = {
     if (ok) { f.add(id + "y", 2, i, "ok", ok, ex, { w: 2.0, h: 0.46, ds: 9 }); f.edge(id, id + "y", { label: "예", kind: "yes" }); }
   });
   D.forEach(([id], i) => { if (i < 7) f.edge(id, D[i + 1][0], { label: i === 2 ? "예" : "아니오", kind: i === 2 ? "yes" : undefined }); });
-  f.add("e3", 0, 2, "err", "UOM-E001", "", { w: 1.4, h: 0.42 }).edge("d3", "e3", { label: "아니오", kind: "no" });
-  f.add("e8", 0, 7, "err", "UOM-E001", "", { w: 1.4, h: 0.42 }).edge("d8", "e8", { label: "아니오", kind: "no" });
+  f.add("e3", 0, 2, "err", "UNIT-E001", "", { w: 1.4, h: 0.42 }).edge("d3", "e3", { label: "아니오", kind: "no" });
+  f.add("e8", 0, 7, "err", "UNIT-E001", "", { w: 1.4, h: 0.42 }).edge("d8", "e8", { label: "아니오", kind: "no" });
   txt(s, "▼ 여기부터 from · to 단위 각각 f(u)를 구함", DX, f.n.d3.y + f.n.d3.h + 0.1, 2.0, 0.45, { size: 9.5, color: C.accent1, bold: true });
   panel(s, [
     ["빠른 경로", "같은 단위나 같은 차원의 고정 단위는 품목 정보 없이 바로 계산합니다."],
     ["품목 필수 구간", "포장 단위나 다른 차원 사이의 환산은 품목(필요하면 LOT) 정보가 있어야 합니다."],
-    ["구체적인 값 우선", "LOT 실측 → 품목 환산 → 공통 → 파생 순으로 찾습니다. 가변 포장 단위인데 LOT 실측이 없으면 UOM-E004입니다."],
+    ["구체적인 값 우선", "LOT 실측 → 품목 환산 → 공통 → 파생 순으로 찾습니다. 가변 포장 단위인데 LOT 실측이 없으면 UNIT-E004입니다."],
     ["파생 환산", "원단 폭·평량, 정유 밀도·온도 같은 업종 계산은 Provider를 등록한 고객사에서만 동작합니다."],
     ["결과 계산", "결과 = 수량 × f(from) ÷ f(to). 계산은 고정 소수로 하고 반올림은 저장 시 한 번만 합니다."],
   ], { title: "구현 주석" });
-  s.addNotes("UomService.factorToBase의 구현 순서를 그대로 그린 그림입니다.\n예시 — 원단(기준 단위 M)에서 50 YD를 KG으로: f(YD) = 0.9144(⑥ 같은 길이 차원), f(KG) = 1 ÷ 0.3(⑤ 품목 환산 또는 ⑧ 폭·평량 파생). 결과 = 50 × 0.9144 ÷ 3.333… = 13.716 KG.\n캐시: 단위 마스터와 품목 환산은 테넌트별로 캐시하고 기준정보 저장 이벤트로 무효화합니다. LOT 실측은 입고 직후 바로 쓰이므로 캐시하지 않습니다.\n이 함수는 순수 계산에 가까우므로 단위 테스트로 업종별 예시(TS-UOM-01~17)를 모두 자동 검증합니다.");
+  s.addNotes("UnitService.factorToBase의 구현 순서를 그대로 그린 그림입니다.\n예시 — 원단(기준 단위 M)에서 50 YD를 KG으로: f(YD) = 0.9144(⑥ 같은 길이 차원), f(KG) = 1 ÷ 0.3(⑤ 품목 환산 또는 ⑧ 폭·평량 파생). 결과 = 50 × 0.9144 ÷ 3.333… = 13.716 KG.\n캐시: 단위 마스터와 품목 환산은 테넌트별로 캐시하고 기준정보 저장 이벤트로 무효화합니다. LOT 실측은 입고 직후 바로 쓰이므로 캐시하지 않습니다.\n이 함수는 순수 계산에 가까우므로 단위 테스트로 업종별 예시(TS-UNIT-01~17)를 모두 자동 검증합니다.");
 },
     () => {
   const s = content("이중 단위(보조 수량) 처리 흐름", CUR_SEC);
@@ -211,7 +211,7 @@ const HAND = {
     .add("c0", 0, 3, "db", "평균 비율로 계산", "수량 × LOT 보조/기준", { w: 2.1, m: 3 })
     .add("d", 1, 3, "proc", "보조 수량 입력", "저울 · 계량기 연동")
     .add("e", 1, 4, "dec", "편차 허용 범위?", "", { m: 4 })
-    .add("e2", 2, 4, "err", "설정: 무시·경고·차단", "UOM-E006", { w: 2.1 })
+    .add("e2", 2, 4, "err", "설정: 무시·경고·차단", "UNIT-E006", { w: 2.1 })
     .add("g", 1, 5, "dec", "LOT 잔량 0?", "")
     .add("g2", 2, 5, "db", "보조 잔량도 0 정리", "끝자리 오차 제거", { w: 2.1, m: 5 })
     .add("h", 1, 6, "db", "qty · qty2 저장", "트랜잭션 · 잔량 · LOT");
@@ -267,7 +267,7 @@ const HAND = {
   txt(s, "품목 · 라우팅 저장 검증", DX + cw + 0.2, TOP, cw, 0.35, { size: 13, bold: true, color: C.text2, align: "center" });
   const L = new Flow(s, { x: DX, y: TOP + 0.45, w: cw, h: 5.05, cols: 1, rows: 5, nw: 2.9, nh: 0.62 });
   L.add("a", 0, 0, "io", "실적 입력 250 SHOT", "단말은 공정 단위로 입력", { m: 1 })
-    .add("b", 0, 1, "proc", "공정 단위 확인", "라우팅 공정 op_uom = SHOT")
+    .add("b", 0, 1, "proc", "공정 단위 확인", "라우팅 공정 op_unit = SHOT")
     .add("c", 0, 2, "proc", "f(SHOT) = 4 EA", "품목 환산")
     .add("d", 0, 3, "db", "기준 단위 1,000 EA 저장", "op_good_qty = 250 보존", { m: 2 })
     .add("e", 0, 4, "evt", "표시: 250 SHOT (1,000 EA)", "");
@@ -303,7 +303,7 @@ const HAND = {
     .add("b", 1, 1, "dec", "LOT 관리 품목?", "")
     .add("b2", 2, 1, "note", "품목 기본 LOT에 누적", "기본 LOT 자동 사용", { w: 2.4 })
     .add("c", 1, 2, "dec", "포장 단위 입력?", "", { m: 2 })
-    .add("c2", 0, 2, "proc", "LOT별 실측 확인", "없으면 UOM-E004", { w: 2.4 })
+    .add("c2", 0, 2, "proc", "LOT별 실측 확인", "없으면 UNIT-E004", { w: 2.4 })
     .add("d", 1, 3, "proc", "생성할 LOT 수 결정", "lot_gen_rule", { m: 3 })
     .add("e", 1, 4, "db", "채번 · LOT 생성 (반복)", "검사 대상 ? 검사대기 : 가용", { m: 4 })
     .add("g", 1, 5, "db", "재고 반영", "RCV post · 상태 이력 · 실측 저장", { m: 5 })
@@ -313,7 +313,7 @@ const HAND = {
     .edge("c2", "d", { via: "v" }).edge("d", "e").edge("e", "g").edge("g", "h");
   panel(s, [
     ["공통 파이프라인 후 시작", "멱등성 확인과 단위 환산은 이미 끝난 상태에서 이 흐름이 실행됩니다."],
-    ["가변 포장 단위", "ROLL·COIL 등으로 입력하면 LOT마다 실측 수량이 있어야 합니다(SPEC-UOM)."],
+    ["가변 포장 단위", "ROLL·COIL 등으로 입력하면 LOT마다 실측 수량이 있어야 합니다(SPEC-UNIT)."],
     ["LOT 수 결정", "입고 행, 공급사 LOT, 포장 단위 중 품목 설정에 따라 LOT을 몇 개 만들지 정합니다."],
     ["채번은 같은 트랜잭션", "시퀀스 행을 잠그고 번호를 올려, 롤백 시 번호가 건너뛰지 않게 합니다."],
     ["재고 반영은 한 번에", "InventoryService.post에 RCV 트랜잭션 목록을 넘겨 잔량을 함께 갱신합니다."],

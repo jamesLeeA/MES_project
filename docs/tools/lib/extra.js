@@ -107,7 +107,7 @@ function docSetSlide(sectionTitle, cur) {
   });
   box(s, [{ text: "PPT  ", options: { bold: true, color: C.accent2 } }, { text: "사람이 검토·공유하는 자료 (01~05 각 1개)" }], 0.5, TOP + 2.9, 6.05, 0.6, "key", { size: 12.5, align: "left", margin: 12 });
   box(s, [{ text: "Markdown  ", options: { bold: true, color: C.accent2 } }, { text: "계속 보완하는 원본 · 프로그램 소스 생성 기준" }], 6.78, TOP + 2.9, 6.05, 0.6, "key", { size: 12.5, align: "left", margin: 12 });
-  const P = [["PLT", "플랫폼 공통"], ["MD", "기준정보"], ["UOM", "단위"], ["INV", "재고·출하"], ["LOT", "LOT·추적"], ["WO", "작업지시"], ["PRD", "생산실적"], ["QC", "품질검사"], ["IF", "연동·출력"]];
+  const P = [["PLT", "플랫폼 공통"], ["MD", "기준정보"], ["UNIT", "단위"], ["INV", "재고·출하"], ["LOT", "LOT·추적"], ["WO", "작업지시"], ["PRD", "생산실적"], ["QC", "품질검사"], ["IF", "연동·출력"]];
   txt(s, "04 · 05 문서의 9개 파트", 0.5, TOP + 3.75, 6, 0.35, { size: 13, bold: true, color: C.text2 });
   P.forEach(([c, n], i) => {
     const x = 0.5 + i * 1.37;

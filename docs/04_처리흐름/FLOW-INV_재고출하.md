@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-INV |
-| 버전 | v1.0.1 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-INV 재고·출하 운영명세서](../05_파트명세/SPEC-INV_재고출하.md) |
@@ -32,7 +32,7 @@
 ### 목적 / 트리거 / 참여자
 - **목적**: 입고 문서를 확정하면서 LOT을 만들고, RCV 트랜잭션으로 재고를 늘리고, 수입검사 연결 이벤트를 남긴다.
 - **트리거**: W-INV-01 입고 등록(확정), T-INV-01 입고 스캔(작성+확정 한 요청), IF 엑셀 업로드.
-- **참여자**: 화면 W-INV-01, T-INV-01 / 서비스 `InventoryService.post`, `LotService.create`·`getOrCreateDefault`, `UomService`, `NumberingService.next`, `OutboxService.append`, QC(`MaterialReceived` 구독) / 테이블 `receipt`, `receipt_line`, `inventory_txn`, `inventory_balance`, `lot`, `lot_uom_measure`, `outbox_event`.
+- **참여자**: 화면 W-INV-01, T-INV-01 / 서비스 `InventoryService.post`, `LotService.create`·`getOrCreateDefault`, `UnitService`, `NumberingService.next`, `OutboxService.append`, QC(`MaterialReceived` 구독) / 테이블 `receipt`, `receipt_line`, `inventory_txn`, `inventory_balance`, `lot`, `lot_unit_measure`, `outbox_event`.
 
 ### 흐름도
 
@@ -48,7 +48,7 @@ flowchart TD
     G -->|아니오| E3["PLT-E012 또는 INV-E003"]
     G -->|예| H["단위 검증 - validateUse RECEIPT, validateInput, toBase"]
     H --> I{"이중 단위 품목?"}
-    I -->|예| J["checkCatchWeight - UOM-E015 UOM-E006 또는 경고"]
+    I -->|예| J["checkCatchWeight - UNIT-E015 UNIT-E006 또는 경고"]
     I -->|아니오| K{"LOT 관리 품목?"}
     J --> K
     K -->|아니오| L{"수입검사 대상으로 설정됨?"}
@@ -77,17 +77,17 @@ flowchart TD
 
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
-| 1 | (작성 단계) 입고 번호 채번, 행 저장 시 `toBase`로 qty 미리 계산 | `NumberingService.next(RECEIPT)`, `receipt`, `receipt_line` | UOM-E001, UOM-E003 |
+| 1 | (작성 단계) 입고 번호 채번, 행 저장 시 `toBase`로 qty 미리 계산 | `NumberingService.next(RECEIPT)`, `receipt`, `receipt_line` | UNIT-E001, UNIT-E003 |
 | 2 | 확정 요청: 멱등 처리 후 `receipt` 행 잠금, version 확인 | `IdempotencyService`, `receipt` | PLT-E015, INV-E002 |
 | 3 | 공급사 활성·유형 확인 | `partner` (MD 조회) | INV-E019 |
 | 4 | 행마다 품목 활성, 사이트 `item_site` 존재, 로케이션 사이트 소속·활성 확인 | MD 조회 | PLT-E012, INV-E003 |
-| 5 | 단위 검증: 용도 RECEIPT 허용, 정수 단위 소수, 기준 단위 환산 | `UomService.validateUse`·`validateInput`·`toBase` | UOM-E008, UOM-E003, UOM-E001, UOM-E004 |
-| 6 | 이중 단위 품목이면 보조 수량·편차 검사 | `UomService.checkCatchWeight` | UOM-E015, UOM-E006 (WARN이면 경고) |
+| 5 | 단위 검증: 용도 RECEIPT 허용, 정수 단위 소수, 기준 단위 환산 | `UnitService.validateUse`·`validateInput`·`toBase` | UNIT-E008, UNIT-E003, UNIT-E001, UNIT-E004 |
+| 6 | 이중 단위 품목이면 보조 수량·편차 검사 | `UnitService.checkCatchWeight` | UNIT-E015, UNIT-E006 (WARN이면 경고) |
 | 7 | LOT 미관리 품목: 수입검사 대상이면 오류, 아니면 기본 LOT 확보(AVAILABLE) | `LotService.getOrCreateDefault` | INV-E021 |
 | 8 | LOT 관리 품목: `lot_gen_rule`로 LOT 구성 결정. PER_SUPPLIER_LOT은 공급사 LOT 필수, PER_PACKAGE는 포장 수 1 이상(가변 포장 단위면 실측 개수 = 포장 수) | `item_site.lot_gen_rule` | INV-E020 |
 | 9 | 유효기간 확인: `expiry_required`면 expiry_date 또는 `shelf_life_days` 필요, expiry_date ≥ mfg_date | `LotService` | LOT-E020, PLT-E010 |
 | 10 | LOT 생성 (초기 상태 = `qc_on_receipt` ? PENDING_QC : AVAILABLE, LOT_RM 채번) | `LotService.create` (LOT-F01) / `lot`, `lot_status_history` | PLT-E020, LOT-E024 |
-| 11 | 가변 포장 단위면 LOT마다 실측 환산 기록 | `UomService.registerLotMeasure` / `lot_uom_measure` | UOM-E013 |
+| 11 | 가변 포장 단위면 LOT마다 실측 환산 기록 | `UnitService.registerLotMeasure` / `lot_unit_measure` | UNIT-E013 |
 | 12 | RCV TxnLine 생성 (+qty, qty2, 재고 상태 = LOT 상태, 입력 단위·수량 보존) | INV | – |
 | 13 | 전체 RCV를 새 `txn_group_id`로 전기 (상세는 6장) | `InventoryService.post` / `inventory_txn`, `inventory_balance` | INV-E003, INV-E018, PLT-E014 |
 | 14 | `created_lot_ids` 기록, 상태 CONFIRMED, `confirmed_at/by`, `txn_group_id` | `receipt`, `receipt_line` | – |
@@ -105,16 +105,16 @@ flowchart TD
 | 테이블 | 변경 |
 |---|---|
 | `receipt` | 작성 시 INSERT(DRAFT), 확정 시 status CONFIRMED·`confirmed_at/by`·`txn_group_id` |
-| `receipt_line` | INSERT(qty, qty2, input_uom_id, input_qty, supplier_lot_no 등), 확정 시 `created_lot_ids` |
+| `receipt_line` | INSERT(qty, qty2, input_unit_id, input_qty, supplier_lot_no 등), 확정 시 `created_lot_ids` |
 | `lot` · `lot_status_history` | LOT 서비스가 생성. 수량은 `post` 8단계에서 동기화 |
-| `lot_uom_measure` | 가변 포장 단위일 때 LOT별 INSERT |
+| `lot_unit_measure` | 가변 포장 단위일 때 LOT별 INSERT |
 | `inventory_txn` | RCV(+) 행마다 1건 |
 | `inventory_balance` | (사이트, 로케이션, LOT, 재고 상태) 행 생성 후 qty 증가 |
 | `numbering_sequence` | RECEIPT, LOT_RM 시퀀스 증가 |
 | `outbox_event` | `MaterialReceived`, `LotCreated` |
 
 ### 이벤트
-- 발행: `MaterialReceived` (receiptNo, supplierId, lines[{itemId, qty, uom, qcRequired, lots[]}]). 구독: QC(수입검사 의뢰), IF(ERP 입고 송신).
+- 발행: `MaterialReceived` (receiptNo, supplierId, lines[{itemId, qty, unit, qcRequired, lots[]}]). 구독: QC(수입검사 의뢰), IF(ERP 입고 송신).
 - INV는 QC를 직접 호출하지 않는다.
 
 ### 시퀀스 다이어그램
@@ -123,7 +123,7 @@ flowchart TD
 sequenceDiagram
     participant U as 핸디 T-INV-01
     participant API as INV 입고 API
-    participant UOM as UomService
+    participant UNIT as UnitService
     participant LOT as LotService
     participant INV as InventoryService
     participant OB as OutboxService
@@ -131,10 +131,10 @@ sequenceDiagram
     U->>API: POST /inv/receipts (confirm, clientRequestId)
     API->>API: receipt 잠금, 검증
     loop 행마다
-        API->>UOM: validateUse, toBase, checkCatchWeight
+        API->>UNIT: validateUse, toBase, checkCatchWeight
         API->>LOT: create (LOT_RM 채번)
         LOT-->>API: lotId, lotNo, status
-        API->>UOM: registerLotMeasure (가변 포장일 때)
+        API->>UNIT: registerLotMeasure (가변 포장일 때)
     end
     API->>INV: post (RCV 묶음)
     INV-->>API: txnGroupId, balances
@@ -150,7 +150,7 @@ sequenceDiagram
 ### 목적 / 트리거 / 참여자
 - **목적**: LOT 번호를 유지한 채 위치만 옮긴다(이동). 불출은 WO 자재 요청을 보고 창고에서 현장으로 옮기고 WO에 이행을 알린다.
 - **트리거**: T-INV-02 이동 스캔, W-INV-05 이동 바로가기, T-INV-03 불출 스캔. 불출 대기 목록은 WO의 `MaterialRequested`로 갱신된다.
-- **참여자**: 화면 T-INV-02, T-INV-03, W-INV-05 / 서비스 `InventoryService.post`, `InventoryQuery.available`, `UomService`, `OutboxService.append`, WO(`StockMoved` 구독) / 테이블 `inventory_txn`, `inventory_balance`, `lot`(조회), `material_request`·`material_request_line`(WO, 조회만).
+- **참여자**: 화면 T-INV-02, T-INV-03, W-INV-05 / 서비스 `InventoryService.post`, `InventoryQuery.available`, `UnitService`, `OutboxService.append`, WO(`StockMoved` 구독) / 테이블 `inventory_txn`, `inventory_balance`, `lot`(조회), `material_request`·`material_request_line`(WO, 조회만).
 
 ### 흐름도
 
@@ -200,14 +200,14 @@ flowchart TD
 | 4 | LOT 존재·STOCK 단계 | `lot` | LOT-E001, INV-E017 |
 | 5 | (이동) 출발 ≠ 도착 | – | INV-E007 |
 | 6 | 두 로케이션 모두 요청 사이트 소속·활성 | `location` (MD 조회) | INV-E003 |
-| 7 | 수량 > 0, 용도(불출은 ISSUE) 단위 검증, 기준 단위 환산 | `UomService.validateUse`·`toBase` | INV-E008, UOM-E003, UOM-E008 |
+| 7 | 수량 > 0, 용도(불출은 ISSUE) 단위 검증, 기준 단위 환산 | `UnitService.validateUse`·`toBase` | INV-E008, UNIT-E003, UNIT-E008 |
 | 8 | (불출) LOT·잔량 상태 AVAILABLE | `inventory_balance` | LOT-E002, LOT-E009 |
 | 9 | (불출) 유효기간: `inv.expired_lot_policy` BLOCK이면 오류, WARN이면 경고 | `ConfigService` | LOT-E005 |
 | 10 | (불출) 선입선출: `issue_rule`(FIFO/FEFO/NONE)·`issue_rule_enforce`에 따라 무시·경고·차단. 입고 날짜 또는 유효기간 날짜가 엄격히 앞선 가용 LOT이 있을 때만 위반 | `InventoryQuery.available` | INV-E009 (WARN은 409 경고) |
 | 11 | (불출) 누계 = 요청 행을 참조한 MOV(+) 합계 − 역분개. 누계 + 이번 ≤ 요청 × (1 + `inv.over_issue_rate`) | `inventory_txn` | INV-E014 |
 | 12 | 출발 가용 수량(잔량 − 피킹 예약) ≥ 수량 | `inventory_balance`, `shipment_line` | INV-E006 |
 | 13 | MOV 짝 생성 (같은 LOT·재고 상태, 이동은 ref MOVE, 불출은 ref MAT_REQUEST와 요청 행 id) | INV | – |
-| 14 | 이중 단위 품목은 보조 수량을 비례 계산해 짝에 넣음 | `UomService.proportionalQty2` (post 4단계) | – |
+| 14 | 이중 단위 품목은 보조 수량을 비례 계산해 짝에 넣음 | `UnitService.proportionalQty2` (post 4단계) | – |
 | 15 | `post` 호출 | `InventoryService.post` | INV-E016, INV-E006, PLT-E014 |
 | 16 | `StockMoved` 기록 (불출은 행별 `issuedTotal` 포함) | `OutboxService.append` | – |
 
@@ -215,7 +215,7 @@ flowchart TD
 - 한 요청(여러 행 가능) = 한 트랜잭션, 한 `txn_group_id`. 출발·도착 잔량 행은 LOT 행 잠금 뒤 id 오름차순으로 잠근다.
 - 같은 LOT을 두 단말이 동시에 이동하면 한쪽만 성공하고 다른 쪽은 INV-E006 또는 PLT-E014다(TS-INV-34).
 - 불출 누계는 INV 트랜잭션에서 계산한다. WO `issued_qty`는 이벤트로 늦게 갱신되므로 검증에 쓰지 않는다. INV는 WO 서비스를 호출하지 않는다.
-- 이중 단위 LOT 전량 이동이면 보조 수량은 잔량 전부(−qty2)로 맞춘다(BR-UOM-09, TS-INV-09).
+- 이중 단위 LOT 전량 이동이면 보조 수량은 잔량 전부(−qty2)로 맞춘다(BR-UNIT-09, TS-INV-09).
 
 ### 생성·변경 데이터
 
@@ -350,7 +350,7 @@ flowchart TD
 ### 목적 / 트리거 / 참여자
 - **목적**: 고객 출하 지시를 받아 LOT을 스캔해 예약(피킹)하고, 확정 때 SHP로 재고를 줄이고 LOT을 종료하며 ERP 송신 이벤트를 남긴다.
 - **트리거**: W-INV-03 지시 등록·엑셀 업로드, T-INV-04 피킹 스캔·확정 버튼, 지시 취소·잔량 마감.
-- **참여자**: 화면 W-INV-03, T-INV-04, W-INV-04 / 서비스 `InventoryService.post`, `InventoryQuery.available`, `UomService`, `NumberingService.next`, `OutboxService.append`, IF(`ShipmentConfirmed` 구독) / 테이블 `ship_order`, `ship_order_line`, `shipment`, `shipment_line`, `inventory_txn`, `inventory_balance`, `lot`.
+- **참여자**: 화면 W-INV-03, T-INV-04, W-INV-04 / 서비스 `InventoryService.post`, `InventoryQuery.available`, `UnitService`, `NumberingService.next`, `OutboxService.append`, IF(`ShipmentConfirmed` 구독) / 테이블 `ship_order`, `ship_order_line`, `shipment`, `shipment_line`, `inventory_txn`, `inventory_balance`, `lot`.
 
 ### 흐름도
 
@@ -403,7 +403,7 @@ flowchart TD
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
 | 1 | 고객 활성·고객 유형, 품목 활성 | `partner`, `item` (MD 조회) | INV-E019, PLT-E012 |
-| 2 | 단위 `validateUse(SALES)`, 수량 > 0, 기준 단위 환산 | `UomService` | UOM-E008, INV-E008 |
+| 2 | 단위 `validateUse(SALES)`, 수량 > 0, 기준 단위 환산 | `UnitService` | UNIT-E008, INV-E008 |
 | 3 | `ship_order_no` 채번, 헤더·행 INSERT, 상태 OPEN | `NumberingService.next(SHIP_ORDER)`, `ship_order`, `ship_order_line` | PLT-E020 |
 | 4 | 수정·취소는 OPEN이고 피킹 없을 때만. 잔량 마감은 PICKING이고 피킹 중 출하 없을 때(`closed_short = true`, SHIPPED, 감사로그) | `ship_order` | INV-E002 |
 
@@ -425,7 +425,7 @@ flowchart TD
 |---|---|---|---|
 | 12 | `ship_order` 잠금 → `shipment` 잠금, version 확인 | 두 테이블 | PLT-E015, PLT-E014 |
 | 13 | 출하·지시 상태 PICKING, 행 1개 이상 | `shipment` | INV-E002, INV-E022 |
-| 14 | 행 재검증(피킹 뒤 보류·판정이 바뀔 수 있음): 상태, 유효기간, 잔량, 이중 단위 보조 수량·편차, 지시 행 누계 | `inventory_balance`, `UomService.checkCatchWeight` | LOT-E002, LOT-E009, LOT-E005, INV-E006, UOM-E015, UOM-E006 |
+| 14 | 행 재검증(피킹 뒤 보류·판정이 바뀔 수 있음): 상태, 유효기간, 잔량, 이중 단위 보조 수량·편차, 지시 행 누계 | `inventory_balance`, `UnitService.checkCatchWeight` | LOT-E002, LOT-E009, LOT-E005, INV-E006, UNIT-E015, UNIT-E006 |
 | 15 | SHP TxnLine 생성 (−qty, −qty2, AVAILABLE, ref SHIPMENT와 shipment_line) | INV | – |
 | 16 | `post` 호출. 잔량 0 LOT은 `closeIfEmpty(SHIPPED)` | `InventoryService.post`, `LotService.closeIfEmpty` | INV-E006, PLT-E014 |
 | 17 | `shipment_line.inventory_txn_id` 기록 | `shipment_line` | – |
@@ -454,7 +454,7 @@ flowchart TD
 | `outbox_event` | `ShipmentConfirmed` |
 
 ### 이벤트
-- 발행: `ShipmentConfirmed` (shipmentNo, shipOrderNo, customerId, shipDate, erpRef, lines[{lotNo, qty, qty2, uom, inputQty, inputUom}]). 구독: IF가 ERP 출하 송신. 출하 지시·피킹은 이벤트가 없다.
+- 발행: `ShipmentConfirmed` (shipmentNo, shipOrderNo, customerId, shipDate, erpRef, lines[{lotNo, qty, qty2, unit, inputQty, inputUnit}]). 구독: IF가 ERP 출하 송신. 출하 지시·피킹은 이벤트가 없다.
 
 ### 시퀀스 다이어그램
 
@@ -526,7 +526,7 @@ flowchart TD
 | 2 | 테넌트별 요청 컨텍스트 설정, `REPEATABLE READ` 읽기 전용 스냅샷(`START TRANSACTION WITH CONSISTENT SNAPSHOT`) | PLT 파이프라인 | – |
 | 3 | C1: STOCK 단계 LOT의 `lot.qty` ≠ 잔량 합계 (BR-INV-03) | `lot`, `inventory_balance` | – |
 | 4 | C2: 잔량 ≠ 트랜잭션 `qty_delta` 누적, 한쪽만 있는 키 포함 (BR-INV-03) | `inventory_balance`, `inventory_txn` | – |
-| 5 | C3: 이중 단위 `qty2` ≠ `qty2_delta` 누적 (BR-UOM-09) | 위와 같음 | – |
+| 5 | C3: 이중 단위 `qty2` ≠ `qty2_delta` 누적 (BR-UNIT-09) | 위와 같음 | – |
 | 6 | C4: 잔량 > 0 행의 재고 상태 ≠ LOT 상태 (BR-INV-06) | `inventory_balance`, `lot` | – |
 | 7 | C5: 종료 상태 LOT에 잔량이 있거나, 기본 LOT이 아닌 STOCK LOT이 잔량 0인데 종료 안 됨 (BR-INV-14) | `lot` | – |
 | 8 | C6: MOV·STS 묶음 합계 ≠ 0 | `inventory_txn` | – |
@@ -593,9 +593,9 @@ flowchart TD
 | 1 | 검증 1~4를 잠금 없이 수행: txns 1건 이상·유형·`qty_delta ≠ 0`, 유형별 부호(역분개는 반대), MOV·STS 짝 합계 0, 로케이션 사이트 소속·활성(창고는 로케이션에서 결정) | PLT-E010, INV-E016, INV-E003 |
 | 2 | **LOT 잠금**: 관련 `lot_id`를 오름차순 정렬해 `FOR UPDATE`. 이어서 LOT 존재·품목 일치, `stage = STOCK`, (+)트랜잭션은 종료 LOT 아님·재고 상태 = LOT 상태(STS·역분개 제외), 역분개 원본 검증 | PLT-E014, LOT-E001, INV-E004, INV-E017, LOT-E002, INV-E018, INV-E010 |
 | 3 | **잔량 행 준비**: 재고 키 정렬 순으로 `INSERT IGNORE`(재고 키 유일 인덱스로 중복 무시) 한 뒤, 해당 행을 id 오름차순으로 `FOR UPDATE`. 같은 LOT의 잔량은 LOT 잠금 보유자만 바꾸므로 잔량 행끼리 교착이 없다 | PLT-E014 |
-| 4 | **이중 단위 `qty2` 결정**: 입력이 있으면 그대로, (−)행은 `UomService.proportionalQty2`(잔량 전부면 −`balance.qty2`), MOV·STS (+)행은 짝 (−)행의 반대 값, RCV·PRD·ADJ(+)에서 입력이 없으면 `qtyDelta × cw_expected_factor`(추정, 경고). 비이중 단위 품목에 `qty2` 있으면 오류 | INV-E016 |
+| 4 | **이중 단위 `qty2` 결정**: 입력이 있으면 그대로, (−)행은 `UnitService.proportionalQty2`(잔량 전부면 −`balance.qty2`), MOV·STS (+)행은 짝 (−)행의 반대 값, RCV·PRD·ADJ(+)에서 입력이 없으면 `qtyDelta × cw_expected_factor`(추정, 경고). 비이중 단위 품목에 `qty2` 있으면 오류 | INV-E016 |
 | 5 | **잔량 갱신**: `qty += qtyDelta`, `qty2 += qty2Delta`, `last_txn_at = now()` | – |
-| 6 | **음수 검사**: `qty < 0`이면 `{lotNo, location, balanceQty, requested}`와 함께 오류. `qty = 0`이면 `qty2 = 0`으로 정리(BR-UOM-09) | INV-E006 |
+| 6 | **음수 검사**: `qty < 0`이면 `{lotNo, location, balanceQty, requested}`와 함께 오류. `qty = 0`이면 `qty2 = 0`으로 정리(BR-UNIT-09) | INV-E006 |
 | 7 | **`inventory_txn` INSERT**: `biz_date` = 사이트 현지 날짜, `txn_group_id` 공통 | – |
 | 8 | **`lot.qty` 동기화**: LOT마다 `LotService.adjustQty(lotId, Σ qty_delta, Σ qty2_delta, ref)` (이번 처리의 변동량 합계). 역분개로 0 → 양수가 되면 LOT이 직전 상태로 복귀(BR-LOT-12, LOT 처리) | – |
 | 9 | **LOT 종료**: 동기화 결과 qty = 0이고 기본 LOT이 아니면 `closeIfEmpty`. CON·ISS·ADJ → CONSUMED, SHP → SHIPPED, SCR → SCRAPPED, RTN → RETURNED. MOV·STS·RCV·PRD 묶음은 종료하지 않음 | – |
@@ -611,7 +611,7 @@ sequenceDiagram
     participant C as 호출 업무 (INV PRD LOT QC)
     participant P as InventoryService.post
     participant DB as DB (lot, inventory_balance, inventory_txn)
-    participant U as UomService
+    participant U as UnitService
     participant L as LotService
     C->>P: post(txns) - 호출자 트랜잭션 안
     P->>P: 검증 1~4 (잠금 없음)
@@ -635,3 +635,4 @@ sequenceDiagram
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
 | v1.0.1 | 2026-12-03 | PostgreSQL 전용 표현(ON CONFLICT, set_config, RLS 등)을 MariaDB 기준(INSERT IGNORE, ON DUPLICATE KEY UPDATE, 요청 컨텍스트)으로 정정 |
+| v1.1 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

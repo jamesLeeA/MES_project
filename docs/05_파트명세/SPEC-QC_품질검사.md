@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-QC |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-QC 품질검사 처리흐름](../04_처리흐름/FLOW-QC_품질검사.md) |
@@ -467,7 +467,7 @@ stateDiagram-v2
 | POST | `/api/v1/qc/inspection-requests/{id}/start` | F02 | client_request_id | status, samples[] |
 | PUT | `/api/v1/qc/inspection-requests/{id}/results` | F02 | client_request_id, version, samples[{sampleNo, items[{itemSeq, measuredValue, textValue, defectCodeId, defectCount, itemJudgement}]}] | samples[{sampleNo, resultJudgement}], proposedJudgement, missingRequired, version |
 | POST | `/api/v1/qc/inspection-requests/{id}/judge` | F03 | client_request_id, version, judgement, reasonCode, memo | judgement, lotStatus, concessionDispositionId |
-| POST | `/api/v1/qc/dispositions` | F04 | client_request_id, inspRequestId, lines[{disposition, qty{value,uom}, locationId, supplierId, reasonCode}], confirmNow | items[{id, dispNo, status}] |
+| POST | `/api/v1/qc/dispositions` | F04 | client_request_id, inspRequestId, lines[{disposition, qty{value,unit}, locationId, supplierId, reasonCode}], confirmNow | items[{id, dispNo, status}] |
 | POST | `/api/v1/qc/dispositions/{id}/confirm` | F04 | client_request_id, version, memo | status, targetLotNo, invAdjustmentId |
 | POST | `/api/v1/qc/dispositions/{id}/reject` | F04·F05 | client_request_id, reason | status |
 | POST | `/api/v1/qc/dispositions/{id}/cancel` | F04 | client_request_id, reason | status |
@@ -504,7 +504,7 @@ QC가 호출하는 다른 파트 서비스:
 |---|---|---|
 | `InspectionRequested` | 의뢰 생성 | inspRequestId, inspNo, inspType, lotId, lotNo, itemId, sourceType, sampleSize, dueAt |
 | `InspectionJudged` | 판정 확정 | inspRequestId, inspNo, inspType, lotId, lotNo, itemId, judgement, proposedJudgement, judgedAt, defectQty, failedItems[{itemSeq, name, value, lsl, usl}], supplierId |
-| `QcDispositionDecided` | 처리 확정(RETURN·SCRAP·REWORK), 특채 승인 | dispositionId, dispNo, inspRequestId, disposition, lotId, lotNo, itemId, qty, uom, reasonCode, invAdjustmentId, concessionCondition |
+| `QcDispositionDecided` | 처리 확정(RETURN·SCRAP·REWORK), 특채 승인 | dispositionId, dispNo, inspRequestId, disposition, lotId, lotNo, itemId, qty, unit, reasonCode, invAdjustmentId, concessionCondition |
 
 ### 12.2 구독
 
@@ -550,7 +550,7 @@ QC가 호출하는 다른 파트 서비스:
 -- =====================================================================
 -- QC 파트 DDL (MariaDB 10.11)
 -- 선행: PLT(site, 공통 규칙 §14.1), MD(item, partner, location, defect_code,
---       inspection_spec, inspection_spec_item), UOM(uom), LOT(lot),
+--       inspection_spec, inspection_spec_item), UNIT(unit), LOT(lot),
 --       INV(receipt_line, ship_order, inventory_adjustment), WO(work_order, wo_operation), PRD(wip_op_record)
 -- =====================================================================
 
@@ -678,7 +678,7 @@ CREATE TABLE inspection_result_item (
     lsl                decimal(18,6),                    -- 스냅샷: 하한
     usl                decimal(18,6),                    -- 스냅샷: 상한
     target_value       decimal(18,6),
-    uom_id             uuid,
+    unit_id             uuid,
     max_defect_count   int NOT NULL DEFAULT 0,
     measured_value     decimal(18,6),
     text_value         varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
@@ -707,7 +707,7 @@ CREATE TABLE inspection_result_item (
     CONSTRAINT fk_inspection_result_item_insp_result_id FOREIGN KEY (insp_result_id) REFERENCES inspection_result(id),
     CONSTRAINT fk_inspection_result_item_insp_request_id FOREIGN KEY (insp_request_id) REFERENCES inspection_request(id),
     CONSTRAINT fk_inspection_result_item_spec_item_id FOREIGN KEY (spec_item_id) REFERENCES inspection_spec_item(id),
-    CONSTRAINT fk_inspection_result_item_uom_id FOREIGN KEY (uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_inspection_result_item_unit_id FOREIGN KEY (unit_id) REFERENCES unit(id),
     CONSTRAINT fk_inspection_result_item_defect_code_id FOREIGN KEY (defect_code_id) REFERENCES defect_code(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_iri_request ON inspection_result_item (insp_request_id);
@@ -845,3 +845,4 @@ FROM inspection_request WHERE insp_type = 'RECEIVING' AND status = 'JUDGED'
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. 검사 의뢰 자동 생성, 결과 입력·자동 판정 제안, 판정 확정·LOT 반영, 불합격 처리(반품·폐기·재작업·특채, 부분 수량 분할), 특채 승인, 불량 집계 정의 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
+| v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

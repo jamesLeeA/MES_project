@@ -12,8 +12,8 @@
 
 ## 핵심 규칙
 - 문서의 테이블·컬럼·상태 코드·기능 ID·이벤트·오류 코드 이름을 바꾸지 않는다.
-- 재고 변경은 `InventoryService.post`, LOT 상태는 `LotStateMachine`, 채번은 `NumberingService`, 단위 환산은 `UomService`로만 한다.
-- 수량은 고정 소수 `Quantity(value, uom)`. float/double 금지.
+- 재고 변경은 `InventoryService.post`, LOT 상태는 `LotStateMachine`, 채번은 `NumberingService`, 단위 환산은 `UnitService`로만 한다.
+- 수량은 고정 소수 `Quantity(value, unit)`. float/double 금지.
 - 파트 호출 방향과 테이블 소유를 지킨다. 반대 방향은 outbox 이벤트로.
 - 문서와 소스가 다르면 문서를 먼저 고치고(변경 이력 포함) 소스를 맞춘다.
 

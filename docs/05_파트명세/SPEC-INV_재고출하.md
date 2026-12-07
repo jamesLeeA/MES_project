@@ -3,12 +3,12 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-INV |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-INV 재고·출하 처리흐름](../04_처리흐름/FLOW-INV_재고출하.md) |
 | 이전 문서 | `docs/_archive/specs_v0.1/SPEC-LOT-001_자재LOT_공정LOT_운영명세서.md` §4.3, §7(F05·F14), §10, §11 (재고 부분 이관) |
-| 관련 파트 | LOT(LOT 생성·상태·종료), UOM(환산·이중 단위), WO(자재 요청), PRD(투입·생산입고), QC(검사·불합격 처리), IF(ERP·라벨) |
+| 관련 파트 | LOT(LOT 생성·상태·종료), UNIT(환산·이중 단위), WO(자재 요청), PRD(투입·생산입고), QC(검사·불합격 처리), IF(ERP·라벨) |
 
 ---
 
@@ -78,7 +78,7 @@
 | P-01 | 재고 = `inventory_txn`의 누적. 잔량은 같은 트랜잭션에서 함께 갱신하는 조회용 집계 | 이력 보존, 감사 |
 | P-02 | **재고 변경은 `InventoryService.post` 한 곳**. 다른 코드는 `inventory_balance`를 직접 UPDATE하지 않는다 | 정합성 |
 | P-03 | 트랜잭션은 불변. 정정은 역분개 | 이력 보존 |
-| P-04 | 모든 수량은 품목 기준 단위로 저장, 입력 단위·수량은 원본으로 함께 저장(UOM) | 집계 단순화 |
+| P-04 | 모든 수량은 품목 기준 단위로 저장, 입력 단위·수량은 원본으로 함께 저장(UNIT) | 집계 단순화 |
 | P-05 | 공정 중 LOT은 재고 트랜잭션을 만들지 않는다. 재고 트랜잭션은 STOCK 단계 LOT에만 생긴다 | 데이터 양 억제 |
 | P-06 | LOT 미관리 품목도 `lot_id`를 가진다(기본 LOT) | 재고 키·백플러시 단일화 |
 | P-07 | 재고 상태는 LOT 상태를 따른다. 상태 이동은 STS 트랜잭션 짝으로 기록 | 상태별 재고 조회 |
@@ -92,7 +92,7 @@
  LOT ──(STS·분할 MOV)────▶ InventoryService.post / changeStockStatus
  QC  ──(불합격 처리)─────▶ InventoryService.scrap / returnToSupplier
  INV ──▶ LotService.create · getOrCreateDefault · adjustQty · closeIfEmpty   (LOT)
- INV ──▶ UomService · RequirementCalculator                                       (UOM)
+ INV ──▶ UnitService · RequirementCalculator                                       (UNIT)
  INV ──(조회만)──▶ material_request(_line) (WO), lot (LOT)
  INV ──(이벤트)──▶ StockMoved → WO 자재 요청 이행 갱신
 ```
@@ -133,17 +133,17 @@ erDiagram
 
 | 테이블 | 구분 | 설명 | 주요 컬럼 |
 |---|---|---|---|
-| `inventory_txn` | 불변 이력 | 재고 변동 한 건. UPDATE·DELETE 금지(트리거) | txn_type, txn_group_id, lot_id, location_id, stock_status, qty_delta, qty2_delta, input_uom_id, input_qty, ref_doc_*, reversal_of_txn_id |
+| `inventory_txn` | 불변 이력 | 재고 변동 한 건. UPDATE·DELETE 금지(트리거) | txn_type, txn_group_id, lot_id, location_id, stock_status, qty_delta, qty2_delta, input_unit_id, input_qty, ref_doc_*, reversal_of_txn_id |
 | `inventory_balance` | 집계 | 재고 키별 잔량. `post`만 갱신. `qty >= 0` | (tenant, site, location, lot, stock_status), qty, qty2 |
 | `receipt` | 문서 | 입고 헤더. DRAFT → CONFIRMED | receipt_no, supplier_id, receipt_date, expected_ref, erp_ref |
-| `receipt_line` | 문서 행 | 입고 품목·수량·공급사 LOT·제조일·유효기간·포장 수, 생성 LOT | item_id, input_uom_id, input_qty, qty, qty2, supplier_lot_no, package_count, created_lot_ids |
+| `receipt_line` | 문서 행 | 입고 품목·수량·공급사 LOT·제조일·유효기간·포장 수, 생성 LOT | item_id, input_unit_id, input_qty, qty, qty2, supplier_lot_no, package_count, created_lot_ids |
 | `inventory_adjustment` | 문서 | 조정·폐기·반품 한 건(LOT·로케이션 하나) | adj_type(ADJUST/SCRAP/RETURN), status, qty_delta, reason_code, 승인 정보 |
 | `ship_order` | 문서 | 출하 지시 헤더 | ship_order_no, customer_id, due_date, erp_ref, status |
-| `ship_order_line` | 문서 행 | 품목·지시 수량·출하 수량 | item_id, qty, shipped_qty, input_uom_id, input_qty |
+| `ship_order_line` | 문서 행 | 품목·지시 수량·출하 수량 | item_id, qty, shipped_qty, input_unit_id, input_qty |
 | `shipment` | 문서 | 출하 한 건(피킹 → 확정). 한 지시에 여러 출하(분할 출하) | shipment_no, ship_order_id, status, ship_date |
 | `shipment_line` | 문서 행 | 출하 LOT·수량. 고객 ↔ LOT 연결(정방향 추적) | lot_id, location_id, qty, qty2, box_no(2차), inventory_txn_id |
 
-참조(조회만): `lot`(LOT), `item`·`item_site`·`location`·`warehouse`·`partner`(MD), `uom`(UOM), `material_request`·`material_request_line`(WO, FK 없음).
+참조(조회만): `lot`(LOT), `item`·`item_site`·`location`·`warehouse`·`partner`(MD), `unit`(UNIT), `material_request`·`material_request_line`(WO, FK 없음).
 
 ### 4.3 트랜잭션 유형
 
@@ -268,7 +268,7 @@ PostCommand
 TxnLine
   txnType, itemId, lotId, locationId, stockStatus,
   qtyDelta: Decimal (기준 단위, 부호 포함), qty2Delta?: Decimal,
-  inputUomId?, inputQty?,
+  inputUnitId?, inputQty?,
   refDocType?, refDocId?, refLineId?, reasonCode?, memo?,
   reversalOfTxnId?
 PostResult
@@ -276,7 +276,7 @@ PostResult
 ```
 
 - **호출자 트랜잭션 안에서만** 실행한다(자체 트랜잭션을 열지 않음). 호출자가 롤백하면 함께 롤백된다.
-- 수량은 이미 기준 단위여야 한다(환산은 호출 업무가 `UomService.toBase`로 먼저 수행).
+- 수량은 이미 기준 단위여야 한다(환산은 호출 업무가 `UnitService.toBase`로 먼저 수행).
 
 **검증 (순서대로, 실패 시 전체 오류)**
 
@@ -304,8 +304,8 @@ PostResult
    후 해당 행들을 id 오름차순으로 SELECT ... FOR UPDATE
 4. 이중 단위 qty2 결정 (검증 10)
      - 입력이 있으면 그대로
-     - (−) 행: UomService.proportionalQty2(balance.qty, balance.qty2, qtyDelta)
-               잔량 전부를 빼면 −balance.qty2 (BR-UOM-09)
+     - (−) 행: UnitService.proportionalQty2(balance.qty, balance.qty2, qtyDelta)
+               잔량 전부를 빼면 −balance.qty2 (BR-UNIT-09)
      - MOV·STS 의 (+) 행: 짝 (−) 행 qty2 의 부호 반대 값
      - RCV·PRD·ADJ(+) 에서 입력이 없으면 qtyDelta × item.cw_expected_factor (추정, 경고 표시 — BLOCK 은 업무 기능에서 미리 차단)
 5. 잔량 갱신: qty += qtyDelta, qty2 += qty2Delta, last_txn_at = now()
@@ -337,20 +337,20 @@ PostResult
 | 단계 | C |
 | 호출 | W-INV-01(입고 등록), T-INV-01(입고 스캔: 작성과 확정을 한 요청으로) · `POST /api/v1/inv/receipts`, `PATCH /api/v1/inv/receipts/{id}`, `POST /api/v1/inv/receipts/{id}/confirm`, `POST /api/v1/inv/receipts/{id}/cancel` · IF 엑셀 업로드(IF-F01) |
 | 권한 | `INV_RECEIPT` |
-| 입력 | 헤더: site(X-Site-Id), supplier_id, receipt_date, expected_ref(입고 예정 번호, 선택), erp_ref(선택), 기본 창고. 행: item_id, location_id, quantity `{value, uom}`, qty2(이중 단위), supplier_lot_no, mfg_date, expiry_date, package_count, package_measures(가변 포장 실측 목록), erp_line_ref. client_request_id |
-| 검증 | ① 확정 시 receipt DRAFT (INV-E002) ② 공급사 활성·공급사 유형 (INV-E019) ③ 품목 활성, 해당 사이트 `item_site` 존재 (PLT-E012) ④ 로케이션이 사이트 소속·활성 (INV-E003) ⑤ 단위: `validateUse(RECEIPT)` (UOM-E008), `validateInput` (UOM-E003), `toBase` (UOM-E001, UOM-E004) ⑥ 이중 단위: `checkCatchWeight` (UOM-E015, UOM-E006 또는 경고) ⑦ `lot_gen_rule` 요구 정보: PER_SUPPLIER_LOT → supplier_lot_no 필수, PER_PACKAGE → package_count ≥ 1, 가변 포장 단위면 package_measures 개수 = package_count (INV-E020) ⑧ 유효기간: `expiry_required` 품목은 expiry_date 또는 `shelf_life_days` 계산 가능 (LOT-E020), expiry_date ≥ mfg_date (PLT-E010) ⑨ LOT 미관리 품목이 수입검사 대상(`qc_on_receipt`)이면 오류 (INV-E021) |
+| 입력 | 헤더: site(X-Site-Id), supplier_id, receipt_date, expected_ref(입고 예정 번호, 선택), erp_ref(선택), 기본 창고. 행: item_id, location_id, quantity `{value, unit}`, qty2(이중 단위), supplier_lot_no, mfg_date, expiry_date, package_count, package_measures(가변 포장 실측 목록), erp_line_ref. client_request_id |
+| 검증 | ① 확정 시 receipt DRAFT (INV-E002) ② 공급사 활성·공급사 유형 (INV-E019) ③ 품목 활성, 해당 사이트 `item_site` 존재 (PLT-E012) ④ 로케이션이 사이트 소속·활성 (INV-E003) ⑤ 단위: `validateUse(RECEIPT)` (UNIT-E008), `validateInput` (UNIT-E003), `toBase` (UNIT-E001, UNIT-E004) ⑥ 이중 단위: `checkCatchWeight` (UNIT-E015, UNIT-E006 또는 경고) ⑦ `lot_gen_rule` 요구 정보: PER_SUPPLIER_LOT → supplier_lot_no 필수, PER_PACKAGE → package_count ≥ 1, 가변 포장 단위면 package_measures 개수 = package_count (INV-E020) ⑧ 유효기간: `expiry_required` 품목은 expiry_date 또는 `shelf_life_days` 계산 가능 (LOT-E020), expiry_date ≥ mfg_date (PLT-E010) ⑨ LOT 미관리 품목이 수입검사 대상(`qc_on_receipt`)이면 오류 (INV-E021) |
 | 처리 | 아래 순서, 하나의 트랜잭션 |
-| 출력 | receipt(id, receipt_no, status), 행별 생성 LOT 목록(lot_id, lot_no, qty, uom, status), 라벨 출력 대상 |
+| 출력 | receipt(id, receipt_no, status), 행별 생성 LOT 목록(lot_id, lot_no, qty, unit, status), 라벨 출력 대상 |
 | 이벤트 | `MaterialReceived` (LOT 생성마다 LOT이 `LotCreated`) |
 
 ```
-작성(DRAFT): receipt_no = NumberingService.next(RECEIPT), 행 저장 시 qty = UomService.toBase(...) 미리 계산
+작성(DRAFT): receipt_no = NumberingService.next(RECEIPT), 행 저장 시 qty = UnitService.toBase(...) 미리 계산
 확정:
 1. receipt 행 잠금 (FOR UPDATE), version 확인
 2. 행마다 (line_no 순):
    a. item_site.lot_controlled = false
         → lot = LotService.getOrCreateDefault(itemId, siteId)   (status AVAILABLE)
-          LOT 구성 = [(lot, qty, qty2, input_uom, input_qty)]
+          LOT 구성 = [(lot, qty, qty2, input_unit, input_qty)]
    b. lot_controlled = true → item_site.lot_gen_rule 로 LOT 구성 결정
         PER_RECEIPT_LINE · PER_SUPPLIER_LOT · MANUAL → 1개 (행 전체 수량)
         PER_PACKAGE → package_count 개
@@ -361,9 +361,9 @@ PostResult
             initialStatus: qc_on_receipt ? PENDING_QC : AVAILABLE,
             supplierId, supplierLotNo, mfgDate, expiryDate, receivedAt: now,
             ref: {RECEIPT, receiptId, lineId} })                       (LOT-F01, LOT_RM 채번)
-   c. 가변 포장 단위면 LOT 마다 UomService.registerLotMeasure(lot, inputUom, factor = 그 LOT의 실측 수량 ÷ 포장 1개, source)
+   c. 가변 포장 단위면 LOT 마다 UnitService.registerLotMeasure(lot, inputUnit, factor = 그 LOT의 실측 수량 ÷ 포장 1개, source)
    d. RCV TxnLine 생성: +qty, qty2, stock_status = lot.status, location,
-      input_uom/input_qty = (PER_PACKAGE 면 1 포장, 아니면 행 입력값)
+      input_unit/input_qty = (PER_PACKAGE 면 1 포장, 아니면 행 입력값)
 3. InventoryService.post(전체 RCV, 새 txn_group_id)
 4. receipt_line.created_lot_ids 기록, receipt.status = CONFIRMED, confirmed_at/by, txn_group_id
 5. OutboxService.append(MaterialReceived)
@@ -380,13 +380,13 @@ PostResult
 | 호출 | T-INV-02(이동 스캔), W-INV-05(재고 조회에서 이동) · `POST /api/v1/inv/moves` |
 | 권한 | `INV_MOVE` |
 | 입력 | lines[{lot(스캔 lot_no 또는 lot_id), from_location_id, to_location_id, quantity(생략 시 출발 로케이션 잔량 전부), stock_status(생략 시 출발 잔량 상태)}], reason_code(선택), client_request_id |
-| 검증 | ① LOT 존재 (LOT-E001), STOCK 단계 (INV-E017) ② 출발 ≠ 도착 (INV-E007) ③ 두 로케이션 모두 요청 사이트 소속·활성 (INV-E003) ④ 수량 > 0, 단위 검증 (INV-E008, UOM-E003) ⑤ 출발 잔량 − 예약 수량 ≥ 이동 수량 (INV-E006) |
+| 검증 | ① LOT 존재 (LOT-E001), STOCK 단계 (INV-E017) ② 출발 ≠ 도착 (INV-E007) ③ 두 로케이션 모두 요청 사이트 소속·활성 (INV-E003) ④ 수량 > 0, 단위 검증 (INV-E008, UNIT-E003) ⑤ 출발 잔량 − 예약 수량 ≥ 이동 수량 (INV-E006) |
 | 처리 | 1. 수량 기준 단위 환산 2. MOV 짝(출발 −, 도착 +, 같은 LOT·재고 상태) 생성 3. `post` (ref_doc_type = MOVE) 4. `StockMoved` 기록 |
 | 출력 | txn_group_id, 이동 후 출발·도착 잔량 |
 | 이벤트 | `StockMoved` |
 
 - LOT 번호는 그대로이고 위치만 바뀐다. 부분 이동이면 같은 LOT이 두 로케이션에 나뉜다(P-08).
-- 이중 단위 품목은 보조 수량을 입력받지 않고 비례 계산한다(BR-UOM-08 예외).
+- 이중 단위 품목은 보조 수량을 입력받지 않고 비례 계산한다(BR-UNIT-08 예외).
 - 현장 잔량 반납(현장 → 창고)도 이동으로 처리한다(ref_doc_type = MOVE, reason_code = RETURN_TO_WH).
 
 ### INV-F03 불출 (자재 요청 이행)
@@ -456,8 +456,8 @@ PostResult
 | 단계 | C |
 | 호출 | W-INV-03 · `POST /api/v1/inv/ship-orders`, `PATCH /api/v1/inv/ship-orders/{id}`, `POST /api/v1/inv/ship-orders/{id}/cancel`, `POST /api/v1/inv/ship-orders/{id}/close` · IF 엑셀 업로드(IF-F01) |
 | 권한 | `INV_SHIP_ORDER` |
-| 입력 | customer_id, order_date, due_date, customer_po_no, erp_ref, ship_to_address, lines[{item_id, quantity{value, uom}, due_date, erp_line_ref, customer_item_code}], client_request_id |
-| 검증 | ① 고객 활성·고객 유형 (INV-E019) ② 품목 활성 (PLT-E012) ③ 단위 `validateUse(SALES)` (UOM-E008), 수량 > 0 (INV-E008) ④ 수정·취소: 상태 OPEN이고 피킹 없음 (INV-E002) ⑤ 잔량 마감(close): 상태 PICKING, 피킹 중 출하 없음 (INV-E002) |
+| 입력 | customer_id, order_date, due_date, customer_po_no, erp_ref, ship_to_address, lines[{item_id, quantity{value, unit}, due_date, erp_line_ref, customer_item_code}], client_request_id |
+| 검증 | ① 고객 활성·고객 유형 (INV-E019) ② 품목 활성 (PLT-E012) ③ 단위 `validateUse(SALES)` (UNIT-E008), 수량 > 0 (INV-E008) ④ 수정·취소: 상태 OPEN이고 피킹 없음 (INV-E002) ⑤ 잔량 마감(close): 상태 PICKING, 피킹 중 출하 없음 (INV-E002) |
 | 처리 | 등록: `ship_order_no = NumberingService.next(SHIP_ORDER)`, 행 qty = `toBase`, status OPEN. 취소: CANCELLED(사유). 잔량 마감: `closed_short = true`, SHIPPED, 감사로그 |
 | 출력 | ship_order(id, ship_order_no, status), 행(qty, shipped_qty, 남은 수량) |
 | 이벤트 | 없음 |
@@ -483,7 +483,7 @@ PostResult
 | 호출 | T-INV-04(확정 버튼), W-INV-04 · `POST /api/v1/inv/shipments/{id}/confirm` |
 | 권한 | `INV_SHIP_CONFIRM` |
 | 입력 | shipment_id, ship_date(기본 사이트 오늘), vehicle_no, 행별 qty2(이중 단위 품목), client_request_id |
-| 검증 | ① 출하 PICKING, 지시 PICKING (INV-E002) ② 행 1개 이상 (INV-E022) ③ 행마다 재검증: LOT 상태 AVAILABLE (LOT-E002·E009), 유효기간 (LOT-E005), 잔량 ≥ 수량 (INV-E006) ④ 이중 단위: 보조 수량·편차 (UOM-E015, UOM-E006) ⑤ 지시 행 출하 누계 ≤ qty × (1 + `inv.over_ship_rate`) (INV-E006) |
+| 검증 | ① 출하 PICKING, 지시 PICKING (INV-E002) ② 행 1개 이상 (INV-E022) ③ 행마다 재검증: LOT 상태 AVAILABLE (LOT-E002·E009), 유효기간 (LOT-E005), 잔량 ≥ 수량 (INV-E006) ④ 이중 단위: 보조 수량·편차 (UNIT-E015, UNIT-E006) ⑤ 지시 행 출하 누계 ≤ qty × (1 + `inv.over_ship_rate`) (INV-E006) |
 | 처리 | 아래 순서 |
 | 출력 | shipment(id, shipment_no, status), 지시 상태, 종료된 LOT 목록 |
 | 이벤트 | `ShipmentConfirmed` |
@@ -512,7 +512,7 @@ PostResult
 | 권한 | `INV_VIEW` |
 | 입력 | 필터: item, lot_no, warehouse, location, stock_status, 유효기간 임박 일수, 표시 단위 / 재공: work_order, 공정, op_state / 이력: 기간, txn_type, ref_doc |
 | 검증 | 사용자 허용 사이트 (PLT-E003) |
-| 처리 | 조회만. 잔량은 `qty > 0` 행. 표시 단위가 있으면 `UomService.fromBase`, 포장 혼합 표시는 `formatMixedPack`. 재공은 `lot.stage = PROCESS` LOT과 현재 공정(WO·PRD 테이블 조회) |
+| 처리 | 조회만. 잔량은 `qty > 0` 행. 표시 단위가 있으면 `UnitService.fromBase`, 포장 혼합 표시는 `formatMixedPack`. 재공은 `lot.stage = PROCESS` LOT과 현재 공정(WO·PRD 테이블 조회) |
 | 출력 | 목록 `{ items, page, size, total }`. 잔량: 품목, LOT, 로케이션, 상태, qty, qty2, 예약, 가용, 유효기간. 재공: LOT, 작업지시, 현재 공정, op_state, qty |
 | 이벤트 | 없음 |
 
@@ -552,7 +552,7 @@ available(itemId, siteId, locationId?, rule = item_site.issue_rule, includeExpir
 |---|---|---|
 | C1 | STOCK 단계 LOT의 `lot.qty` ≠ 잔량 합계 | BR-INV-03 |
 | C2 | 잔량 ≠ 트랜잭션 누적 (잔량만 있거나 트랜잭션만 있는 키 포함) | BR-INV-03 |
-| C3 | 이중 단위 잔량 qty2 ≠ qty2_delta 누적 | BR-UOM-09 |
+| C3 | 이중 단위 잔량 qty2 ≠ qty2_delta 누적 | BR-UNIT-09 |
 | C4 | 잔량 > 0 인 행의 재고 상태 ≠ LOT 상태 | BR-INV-06 |
 | C5 | 종료 상태 LOT에 잔량이 남음 / 기본 LOT이 아닌 STOCK LOT이 잔량 0인데 종료 안 됨 | BR-INV-14 |
 | C6 | MOV·STS 묶음 합계 ≠ 0 | §4.3 |
@@ -711,20 +711,20 @@ WHERE s.status = 'CONFIRMED' AND sl.inventory_txn_id IS NULL;
 
 | 메서드 | 경로 | 기능 ID | 요청 주요 필드 | 응답 주요 필드 |
 |---|---|---|---|---|
-| POST | `/api/v1/inv/receipts` | F01 | clientRequestId, supplierId, receiptDate, expectedRef, erpRef, lines[{itemId, locationId, quantity{value,uom}, quantity2, supplierLotNo, mfgDate, expiryDate, packageCount, packageMeasures[]}], confirm(bool) | id, receiptNo, status, lines[{id, lots[{lotId, lotNo, qty, status}]}] |
+| POST | `/api/v1/inv/receipts` | F01 | clientRequestId, supplierId, receiptDate, expectedRef, erpRef, lines[{itemId, locationId, quantity{value,unit}, quantity2, supplierLotNo, mfgDate, expiryDate, packageCount, packageMeasures[]}], confirm(bool) | id, receiptNo, status, lines[{id, lots[{lotId, lotNo, qty, status}]}] |
 | PATCH | `/api/v1/inv/receipts/{id}` | F01 | version, 헤더·행 변경 | id, version |
 | POST | `/api/v1/inv/receipts/{id}/confirm` | F01 | clientRequestId, version | status, lines[{lots[]}] |
 | POST | `/api/v1/inv/receipts/{id}/cancel` | F01 | clientRequestId, reason | status |
 | GET | `/api/v1/inv/receipts` | F01 | ?status=&supplierId=&from=&to= | items[receiptNo, supplier, status, receiptDate] |
 | POST | `/api/v1/inv/moves` | F02 | clientRequestId, lines[{lotNo \| lotId, fromLocationId, toLocationId, quantity?, stockStatus?}], reasonCode | txnGroupId, balances[] |
-| GET | `/api/v1/inv/issue-requests` | F03 | ?status=REQUESTED,PARTIAL&toLocationId= | items[materialRequestId, mrNo, woNo, lines[{lineId, itemId, reqQty, issuedQty, remainQty, uom}]] |
+| GET | `/api/v1/inv/issue-requests` | F03 | ?status=REQUESTED,PARTIAL&toLocationId= | items[materialRequestId, mrNo, woNo, lines[{lineId, itemId, reqQty, issuedQty, remainQty, unit}]] |
 | POST | `/api/v1/inv/issues` | F03 | clientRequestId, materialRequestId, lines[{materialRequestLineId, lotNo, fromLocationId, quantity}], confirmWarnings | txnGroupId, lines[{lineId, issuedQty, issuedTotal, remainQty}] |
 | POST | `/api/v1/inv/adjustments` | F04·F05·F06 | clientRequestId, adjType, lotId \| newLot{}, locationId, stockStatus, countedQty \| quantityDelta, quantity2Delta, partnerId, reasonCode, memo | items[{id, adjNo, status}] |
 | POST | `/api/v1/inv/adjustments/{id}/approve` | F04 | clientRequestId, version | status, txnGroupId |
 | POST | `/api/v1/inv/adjustments/{id}/reject` | F04 | clientRequestId, version, reason | status |
 | POST | `/api/v1/inv/adjustments/{id}/cancel` | F04 | clientRequestId, version | status |
 | GET | `/api/v1/inv/adjustments` | F04 | ?status=&adjType= | items[adjNo, adjType, status, lotNo, qtyDelta, requestedBy] |
-| POST | `/api/v1/inv/ship-orders` | F07 | clientRequestId, customerId, orderDate, dueDate, customerPoNo, erpRef, lines[{itemId, quantity{value,uom}, dueDate, erpLineRef}] | id, shipOrderNo, status |
+| POST | `/api/v1/inv/ship-orders` | F07 | clientRequestId, customerId, orderDate, dueDate, customerPoNo, erpRef, lines[{itemId, quantity{value,unit}, dueDate, erpLineRef}] | id, shipOrderNo, status |
 | PATCH | `/api/v1/inv/ship-orders/{id}` | F07 | version, 변경 필드 | id, version |
 | POST | `/api/v1/inv/ship-orders/{id}/cancel` | F07 | clientRequestId, reason | status |
 | POST | `/api/v1/inv/ship-orders/{id}/close` | F07 | clientRequestId, reason | status, closedShort |
@@ -734,7 +734,7 @@ WHERE s.status = 'CONFIRMED' AND sl.inventory_txn_id IS NULL;
 | POST | `/api/v1/inv/shipments/{id}/cancel` | F08 | clientRequestId, reason | status |
 | POST | `/api/v1/inv/shipments/{id}/confirm` | F09 | clientRequestId, version, shipDate, vehicleNo, lines[{shipmentLineId, quantity2}] | shipmentNo, status, shipOrderStatus, closedLots[] |
 | GET | `/api/v1/inv/shipments` | F09 | ?customerId=&lotNo=&from=&to= | items[shipmentNo, customer, shipDate, lines[]] |
-| GET | `/api/v1/inv/balances` | F10 | ?itemId=&lotNo=&locationId=&stockStatus=&expiringInDays=&displayUom= | items[itemId, lotNo, locationId, stockStatus, qty, qty2, reservedQty, availableQty, expiryDate, display] |
+| GET | `/api/v1/inv/balances` | F10 | ?itemId=&lotNo=&locationId=&stockStatus=&expiringInDays=&displayUnit= | items[itemId, lotNo, locationId, stockStatus, qty, qty2, reservedQty, availableQty, expiryDate, display] |
 | GET | `/api/v1/inv/available-lots` | F10 | ?itemId=&locationId=&rule= | items[lotNo, locationId, availableQty, expiryDate, rank] |
 | GET | `/api/v1/inv/wip-lots` | F10 | ?woId=&opSeq=&opState= | items[lotNo, woNo, currentOp, opState, qty] |
 | GET | `/api/v1/inv/transactions` | F10 | ?lotId=&txnType=&refDocType=&refDocId=&from=&to= | items[id, txnType, txnGroupId, qtyDelta, stockStatus, locationId, refDoc, reversalOfTxnId] |
@@ -748,10 +748,10 @@ WHERE s.status = 'CONFIRMED' AND sl.inventory_txn_id IS NULL;
 
 | 이벤트 | 시점 | aggregate | data 필드 |
 |---|---|---|---|
-| `MaterialReceived` | 입고 확정 커밋 | RECEIPT(id, receipt_no) | receiptNo, supplierId, receiptDate, expectedRef, erpRef, lines[{receiptLineId, itemId, itemCode, qty, uom, inputQty, inputUom, qcRequired, erpLineRef, lots[{lotId, lotNo, qty, qty2, status}]}] |
-| `StockMoved` | 이동·불출 커밋 | MOVE 또는 MAT_REQUEST(id, no) | txnGroupId, refDocType, refDocId(materialRequestId), lines[{refLineId, itemId, lotId, lotNo, qty, qty2, uom, fromLocationId, toLocationId, issuedTotal}] |
-| `InventoryAdjusted` | 조정·폐기·반품 POSTED | ADJUSTMENT(id, adj_no) | adjNo, adjType, reasonCode, itemId, lotId, lotNo, locationId, qtyDelta, qty2Delta, uom, partnerId, refDocType, refDocId, lotClosedStatus |
-| `ShipmentConfirmed` | 출하 확정 커밋 | SHIPMENT(id, shipment_no) | shipmentNo, shipOrderNo, customerId, shipDate, erpRef, lines[{shipOrderLineId, erpLineRef, itemId, lotId, lotNo, qty, qty2, uom, inputQty, inputUom}] |
+| `MaterialReceived` | 입고 확정 커밋 | RECEIPT(id, receipt_no) | receiptNo, supplierId, receiptDate, expectedRef, erpRef, lines[{receiptLineId, itemId, itemCode, qty, unit, inputQty, inputUnit, qcRequired, erpLineRef, lots[{lotId, lotNo, qty, qty2, status}]}] |
+| `StockMoved` | 이동·불출 커밋 | MOVE 또는 MAT_REQUEST(id, no) | txnGroupId, refDocType, refDocId(materialRequestId), lines[{refLineId, itemId, lotId, lotNo, qty, qty2, unit, fromLocationId, toLocationId, issuedTotal}] |
+| `InventoryAdjusted` | 조정·폐기·반품 POSTED | ADJUSTMENT(id, adj_no) | adjNo, adjType, reasonCode, itemId, lotId, lotNo, locationId, qtyDelta, qty2Delta, unit, partnerId, refDocType, refDocId, lotClosedStatus |
+| `ShipmentConfirmed` | 출하 확정 커밋 | SHIPMENT(id, shipment_no) | shipmentNo, shipOrderNo, customerId, shipDate, erpRef, lines[{shipOrderLineId, erpLineRef, itemId, lotId, lotNo, qty, qty2, unit, inputQty, inputUnit}] |
 
 - 수량은 문자열(`"48.000000"`), 단위는 기준 단위 코드. 공통 페이로드는 기준 문서 §4.12.
 - `post`(CON·PRD·STS 포함)는 이벤트를 만들지 않는다. 투입·생산입고 이벤트는 PRD가 발행한다.
@@ -800,9 +800,9 @@ WHERE s.status = 'CONFIRMED' AND sl.inventory_txn_id IS NULL;
 
 ```sql
 -- =====================================================================
--- INV 재고·출하 (실행 순서: PLT → MD → UOM → LOT → INV → WO → ...)
+-- INV 재고·출하 (실행 순서: PLT → MD → UNIT → LOT → INV → WO → ...)
 -- 사용: PLT 공통 규칙(§14.1) — DECIMAL(18,6), 코드 컬럼 정렬 규칙
--- 참조(FK): MD item, location, warehouse, partner / UOM uom / LOT lot
+-- 참조(FK): MD item, location, warehouse, partner / UNIT unit / LOT lot
 -- 참조(FK 없음): WO material_request(_line), PRD wip_op_record, QC qc_disposition
 -- =====================================================================
 
@@ -822,7 +822,7 @@ CREATE TABLE inventory_txn (
     stock_status        varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     qty_delta           decimal(18,6) NOT NULL,     -- 기준 단위, 부호 있음
     qty2_delta          decimal(18,6),                    -- 보조 단위 (이중 단위 품목)
-    input_uom_id        uuid,
+    input_unit_id        uuid,
     input_qty           decimal(18,6),
     ref_doc_type        varchar(20) CHARACTER SET ascii COLLATE ascii_bin,              -- RECEIPT / MOVE / MAT_REQUEST / PROD_REPORT / SHIPMENT / ADJUSTMENT / LOT_STATUS / LOT_SPLIT / LOT_MERGE / MISC_ISSUE
     ref_doc_id          uuid,                     -- ref: 문서 id (material_request, wip_op_record 등 뒤 순서 파트는 FK 없음)
@@ -843,13 +843,13 @@ CREATE TABLE inventory_txn (
             WHEN txn_type IN ('ISS','CON','SHP','SCR','RTN') THEN (qty_delta < 0) = (reversal_of_txn_id IS NULL)
             ELSE true                                         -- MOV, STS, ADJ: ± (짝 검증은 서비스)
         END),
-    CONSTRAINT ck_inventory_txn_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL)),
+    CONSTRAINT ck_inventory_txn_input CHECK ((input_unit_id IS NULL) = (input_qty IS NULL)),
     CONSTRAINT ck_inventory_txn_reversal_self CHECK (reversal_of_txn_id IS NULL OR reversal_of_txn_id <> id),
     CONSTRAINT fk_inventory_txn_item_id FOREIGN KEY (item_id) REFERENCES item(id),
     CONSTRAINT fk_inventory_txn_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_inventory_txn_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse(id),
     CONSTRAINT fk_inventory_txn_location_id FOREIGN KEY (location_id) REFERENCES location(id),
-    CONSTRAINT fk_inventory_txn_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_inventory_txn_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_inventory_txn_reversal_of_txn_id FOREIGN KEY (reversal_of_txn_id) REFERENCES inventory_txn(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ALTER TABLE inventory_txn
@@ -946,7 +946,7 @@ CREATE TABLE receipt_line (
     line_no           int NOT NULL,
     item_id           uuid NOT NULL,
     location_id       uuid NOT NULL,
-    input_uom_id      uuid NOT NULL,
+    input_unit_id      uuid NOT NULL,
     input_qty         decimal(18,6) NOT NULL,
     qty               decimal(18,6) NOT NULL,                     -- 기준 단위
     qty2              decimal(18,6),                                    -- 보조 단위 실측
@@ -972,7 +972,7 @@ CREATE TABLE receipt_line (
     CONSTRAINT fk_receipt_line_receipt_id FOREIGN KEY (receipt_id) REFERENCES receipt(id),
     CONSTRAINT fk_receipt_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
     CONSTRAINT fk_receipt_line_location_id FOREIGN KEY (location_id) REFERENCES location(id),
-    CONSTRAINT fk_receipt_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id)
+    CONSTRAINT fk_receipt_line_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_receipt_line_item ON receipt_line (tenant_id, item_id);
 -- (제외) ix_receipt_line_lots: MariaDB에는 JSON 배열용 GIN 인덱스가 없다. 배열 안의 값으로 찾는 조회는 JSON_CONTAINS (전체 검사)
@@ -996,7 +996,7 @@ CREATE TABLE inventory_adjustment (
     counted_qty      decimal(18,6),                                    -- 실물 수량 (실물 입력 시)
     qty_delta        decimal(18,6) NOT NULL,                     -- 기준 단위, 부호 있음
     qty2_delta       decimal(18,6),
-    input_uom_id     uuid,
+    input_unit_id     uuid,
     input_qty        decimal(18,6),
     reason_code      varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                     -- 공통코드 INV_ADJ_REASON
     memo             text,
@@ -1028,12 +1028,12 @@ CREATE TABLE inventory_adjustment (
     CONSTRAINT ck_inventory_adjustment_return CHECK (adj_type <> 'RETURN' OR partner_id IS NOT NULL),
     CONSTRAINT ck_inventory_adjustment_posted CHECK (
         status <> 'POSTED' OR (posted_at IS NOT NULL AND lot_id IS NOT NULL AND txn_group_id IS NOT NULL)),
-    CONSTRAINT ck_inventory_adjustment_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL)),
+    CONSTRAINT ck_inventory_adjustment_input CHECK ((input_unit_id IS NULL) = (input_qty IS NULL)),
     CONSTRAINT fk_inventory_adjustment_item_id FOREIGN KEY (item_id) REFERENCES item(id),
     CONSTRAINT fk_inventory_adjustment_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_inventory_adjustment_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse(id),
     CONSTRAINT fk_inventory_adjustment_location_id FOREIGN KEY (location_id) REFERENCES location(id),
-    CONSTRAINT fk_inventory_adjustment_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_inventory_adjustment_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_inventory_adjustment_partner_id FOREIGN KEY (partner_id) REFERENCES partner(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_inventory_adjustment_status ON inventory_adjustment (tenant_id, site_id, status, requested_at);
@@ -1077,7 +1077,7 @@ CREATE TABLE ship_order_line (
     ship_order_id       uuid NOT NULL,
     line_no             int NOT NULL,
     item_id             uuid NOT NULL,
-    input_uom_id        uuid NOT NULL,   -- 판매 단위
+    input_unit_id        uuid NOT NULL,   -- 판매 단위
     input_qty           decimal(18,6) NOT NULL,
     qty                 decimal(18,6) NOT NULL,                      -- 기준 단위 지시 수량
     shipped_qty         decimal(18,6) NOT NULL DEFAULT 0,            -- 확정 출하 누계 (기준 단위)
@@ -1094,7 +1094,7 @@ CREATE TABLE ship_order_line (
     CONSTRAINT ck_ship_order_line_qty CHECK (input_qty > 0 AND qty > 0 AND shipped_qty >= 0),
     CONSTRAINT fk_ship_order_line_ship_order_id FOREIGN KEY (ship_order_id) REFERENCES ship_order(id),
     CONSTRAINT fk_ship_order_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_ship_order_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id)
+    CONSTRAINT fk_ship_order_line_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_ship_order_line_item ON ship_order_line (tenant_id, item_id);
 
@@ -1145,7 +1145,7 @@ CREATE TABLE shipment_line (
     location_id         uuid NOT NULL,
     qty                 decimal(18,6) NOT NULL,                      -- 기준 단위
     qty2                decimal(18,6),
-    input_uom_id        uuid,
+    input_unit_id        uuid,
     input_qty           decimal(18,6),
     box_no              varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                               -- 박스·팔레트 번호 (2차, OI-LOT-10)
     picked_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
@@ -1158,13 +1158,13 @@ CREATE TABLE shipment_line (
     version             int NOT NULL DEFAULT 0,
     CONSTRAINT uq_shipment_line_pick UNIQUE (shipment_id, ship_order_line_id, lot_id, location_id),
     CONSTRAINT ck_shipment_line_qty CHECK (qty > 0 AND (qty2 IS NULL OR qty2 >= 0)),
-    CONSTRAINT ck_shipment_line_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL)),
+    CONSTRAINT ck_shipment_line_input CHECK ((input_unit_id IS NULL) = (input_qty IS NULL)),
     CONSTRAINT fk_shipment_line_shipment_id FOREIGN KEY (shipment_id) REFERENCES shipment(id),
     CONSTRAINT fk_shipment_line_ship_order_line_id FOREIGN KEY (ship_order_line_id) REFERENCES ship_order_line(id),
     CONSTRAINT fk_shipment_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
     CONSTRAINT fk_shipment_line_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_shipment_line_location_id FOREIGN KEY (location_id) REFERENCES location(id),
-    CONSTRAINT fk_shipment_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_shipment_line_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_shipment_line_inventory_txn_id FOREIGN KEY (inventory_txn_id) REFERENCES inventory_txn(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_shipment_line_lot ON shipment_line (lot_id);                 -- 정방향 추적 (LOT → 고객)
@@ -1183,14 +1183,14 @@ CREATE INDEX ix_shipment_line_so_line ON shipment_line (ship_order_line_id);
 | ID | 시나리오 | 기대 결과 |
 |---|---|---|
 | TS-INV-01 | 볼트(기준 EA, 구매 1 BOX = 1,000 EA, PER_RECEIPT_LINE, 무검사) 5 BOX 입고 확정 | LOT 1건(R…-0001, AVAILABLE), RCV +5,000 EA, input = 5 BOX, 잔량 5,000, `MaterialReceived` 1건 |
-| TS-INV-02 | 강판 코일(기준 KG, COIL 가변, PER_PACKAGE, 수입검사) 3 COIL, 실측 5,230 / 5,180 / 5,305 KG | LOT 3건(PENDING_QC), lot_uom_measure 3건(COIL = 각 실측), RCV 3건 합계 **15,715 KG**, 잔량 상태 PENDING_QC |
+| TS-INV-02 | 강판 코일(기준 KG, COIL 가변, PER_PACKAGE, 수입검사) 3 COIL, 실측 5,230 / 5,180 / 5,305 KG | LOT 3건(PENDING_QC), lot_unit_measure 3건(COIL = 각 실측), RCV 3건 합계 **15,715 KG**, 잔량 상태 PENDING_QC |
 | TS-INV-03 | 코일 PER_PACKAGE인데 실측 2개만 입력 (package_count 3) | INV-E020, 전체 롤백(LOT 미생성) |
 | TS-INV-04 | PER_SUPPLIER_LOT 품목, 공급사 LOT 2개를 2행으로 입고 | LOT 2건, RCV 2건, 각 LOT supplier_lot_no 보존 |
 | TS-INV-05 | LOT 미관리 품목(와셔) 2회 입고 1,000 EA + 500 EA | 기본 LOT(`WASHER-DEFAULT`) 1개 재사용, 잔량 1,500 EA, LOT 생성 1회 |
 | TS-INV-06 | LOT 미관리 품목을 수입검사 대상으로 설정 후 입고 | INV-E021 |
 | TS-INV-07 | 같은 client_request_id로 입고 확정 2회 | 두 번째는 저장된 응답 반환, RCV 1건 |
 | TS-INV-08 | 원단 ROLL-0012(98.5 M · 30.1 KG)에서 40 M 이동 | MOV −40/+40, qty2 −12.223350/+12.223350, 출발 잔량 58.5 M · 17.876650 KG |
-| TS-INV-09 | 이어서 남은 58.5 M 전부 이동 | qty2 −17.876650 (잔량 전부, BR-UOM-09), 출발 잔량 0·0, LOT 종료 안 됨(MOV) |
+| TS-INV-09 | 이어서 남은 58.5 M 전부 이동 | qty2 −17.876650 (잔량 전부, BR-UNIT-09), 출발 잔량 0·0, LOT 종료 안 됨(MOV) |
 | TS-INV-10 | 출발 = 도착 로케이션 이동 | INV-E007 |
 | TS-INV-11 | 다른 사이트 로케이션으로 이동 | INV-E003 |
 | TS-INV-12 | 불출: 요청 875.5 KG(코일), 허용률 0%, LOT A 500 KG 불출 후 LOT B 400 KG 불출 시도 | 두 번째 INV-E014 (누계 900 > 875.5), 375.5 KG까지 가능 |
@@ -1248,3 +1248,4 @@ CREATE INDEX ix_shipment_line_so_line ON shipment_line (ship_order_line_id);
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. SPEC-LOT-001(v0.1)의 재고 부분(트랜잭션 유형, 잔량 키, 역분개, 정합성 쿼리, 잠금 순서)을 INV 파트로 이관, 입고·조정·출하 문서 테이블과 INV-F01~F11 기능, `InventoryService.post` 계약 정의 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
+| v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

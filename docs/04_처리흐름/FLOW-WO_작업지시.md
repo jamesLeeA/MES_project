@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-WO |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 SPEC | [SPEC-WO 작업지시 운영명세서](../05_파트명세/SPEC-WO_작업지시.md) |
@@ -38,7 +38,7 @@
 | 구분 | 대상 |
 |---|---|
 | 화면 | W-WO-01, W-WO-03 |
-| 서비스 | `WoService.create`, `UomService.toBase`, `NumberingService.next('WORK_ORDER')`, `ConfigService.get`, `OutboxService.append`, `IdempotencyService.run` |
+| 서비스 | `WoService.create`, `UnitService.toBase`, `NumberingService.next('WORK_ORDER')`, `ConfigService.get`, `OutboxService.append`, `IdempotencyService.run` |
 | 테이블 | 쓰기: `work_order`, `wo_status_history`, `outbox_event` / 조회: `item`, `item_site`, `work_center`, `equipment`, `bom_header`, `routing`, `lot`(재작업) |
 
 ### 흐름도
@@ -76,7 +76,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | 멱등성 확인(`client_request_id`, 이벤트는 `evt:eventId`) | `IdempotencyService.run` / `client_request_log` | 저장된 응답 반환 |
 | 2 | 필수값, 품목 활성·생산 품목(SF/FG)·`item_site` 존재 | `item`, `item_site` 조회 | PLT-E011, WO-E002 |
-| 3 | 입력 수량 → 기준 단위 환산, 정수 단위 확인 | `UomService.toBase` | UOM-E001, UOM-E003 |
+| 3 | 입력 수량 → 기준 단위 환산, 정수 단위 확인 | `UnitService.toBase` | UNIT-E001, UNIT-E003 |
 | 4 | 수량 > 0, 시작 ≤ 종료, 납기 ≥ 시작 | – | WO-E005, WO-E006 |
 | 5 | 라인·설비는 선택. 있으면 라인 활성·같은 사이트·유형 LINE, 설비는 그 라인 소속 | `work_center`, `equipment` 조회 | WO-E009 |
 | 6 | ERP: 같은 사이트 ERP 오더 조회 → PLANNED면 갱신으로 전환 | `work_order` (`uq_work_order_erp`) | WO-E011 |
@@ -95,7 +95,7 @@ flowchart TD
 ### 생성·변경 데이터
 | 테이블 | 내용 |
 |---|---|
-| `work_order` | 신규 1행(status PLANNED, `source`, `input_qty`·`input_uom_id`, `over_production_rate`) 또는 ERP 갱신 |
+| `work_order` | 신규 1행(status PLANNED, `source`, `input_qty`·`input_unit_id`, `over_production_rate`) 또는 ERP 갱신 |
 | `wo_status_history` | NULL → PLANNED, reason `CREATE_MANUAL` / `CREATE_EXCEL` / `CREATE_ERP` / `CREATE_REWORK` |
 | `client_request_log` | 응답 저장 |
 | `outbox_event` | `WorkOrderCreated` |
@@ -120,7 +120,7 @@ flowchart TD
 | 구분 | 대상 |
 |---|---|
 | 화면 | W-WO-01, W-WO-02 |
-| 서비스 | `WoService.release`, `WorkOrderStateMachine`, `RequirementCalculator.calc`, `UomService`, `InventoryQuery.available`, `ConfigService.get`, `OutboxService.append` |
+| 서비스 | `WoService.release`, `WorkOrderStateMachine`, `RequirementCalculator.calc`, `UnitService`, `InventoryQuery.available`, `ConfigService.get`, `OutboxService.append` |
 | 테이블 | 쓰기: `work_order`, `wo_operation`, `wo_op_equipment`, `wo_material`, `wo_status_history`, (설정 시) `material_request`·`material_request_line` / 조회: `bom_header`, `bom_line`, `routing`, `routing_operation`, `item_site`, `inventory_balance` |
 
 ### 흐름도
@@ -161,10 +161,10 @@ flowchart TD
 | 1 | 지시 행 잠금, 상태 PLANNED 확인 | `work_order FOR UPDATE`, `WorkOrderStateMachine` | WO-E001 |
 | 2 | 기준일 결정(`wo.snapshot_date_basis`) | `ConfigService.get` | – |
 | 3 | BOM 선택: 지정 버전 또는 같은 품목·APPROVED·기준일 유효 | `bom_header` | WO-E003 |
-| 4 | 라우팅 선택: 같은 조건, 공정 1개 이상, `op_uom` 환산 가능 | `routing`, `routing_operation`, `UomService` | WO-E004, WO-E019, UOM-E005 |
+| 4 | 라우팅 선택: 같은 조건, 공정 1개 이상, `op_unit` 환산 가능 | `routing`, `routing_operation`, `UnitService` | WO-E004, WO-E019, UNIT-E005 |
 | 5 | `wo_operation` INSERT(op_seq 순, `area_id`·라인 복사, 마지막 공정 `is_receipt_point = true`, 입고 위치 기본값), `wo_op_equipment`에 허용 설비 복사(배정 설비 `equipment_id`는 비워 둠) | `wo_operation`, `wo_op_equipment` | – |
 | 6 | `wo_material` INSERT(라인 복사, 공정 미지정은 첫 공정, 투입 방식은 자재 `item_site`) | `wo_material`, `item_site` | – |
-| 7 | 소요량 계산(자재 기준 단위, 정수 단위 올림) | `RequirementCalculator.calc` | UOM-E001 |
+| 7 | 소요량 계산(자재 기준 단위, 정수 단위 올림) | `RequirementCalculator.calc` | UNIT-E001 |
 | 8 | 자재별 가용 재고 합과 (소요량 − 불출량) 비교 | `InventoryQuery.available` | WO-E010(차단) / 409 경고 |
 | 9 | 버전 ID 저장, 허용률 고정, 상태 RELEASED, `released_at/by` | `work_order` | – |
 | 10 | 상태 이력 | `wo_status_history` | – |
@@ -288,7 +288,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | 지시 상태 확인(RELEASED·IN_PROGRESS) | `work_order` 조회 | WO-E012, WO-E001 |
 | 2 | 도착 위치 확인(기본: 라인 현장 로케이션) | `location` 조회 | WO-E020 |
-| 3 | 행 수량 환산, 기본값 = `required_qty − requested_qty` | `UomService.toBase` | WO-E013, UOM-E001 |
+| 3 | 행 수량 환산, 기본값 = `required_qty − requested_qty` | `UnitService.toBase` | WO-E013, UNIT-E001 |
 | 4 | 요청 누적 초과 경고 | – | 409 WO-E013 |
 | 5 | 채번, 헤더·행 INSERT, `requested_qty` 증가 | `material_request`, `material_request_line`, `wo_material` | 롤백 |
 | 6 | `MaterialRequested` 기록 | `OutboxService` | 롤백 |
@@ -448,3 +448,4 @@ flowchart TD
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
 | v1.1 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영(검증·스냅샷·작업 시작 흐름) |
+| v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

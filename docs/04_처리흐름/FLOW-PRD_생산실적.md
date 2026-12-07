@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-PRD |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 SPEC | [SPEC-PRD 생산실적 운영명세서](../05_파트명세/SPEC-PRD_생산실적.md) |
@@ -143,7 +143,7 @@ T-PRD-02에서 자재 LOT 바코드 스캔(수량은 기본값 또는 입력).
 | 구분 | 대상 |
 |---|---|
 | 화면 | T-PRD-02 |
-| 서비스 | `ConsumptionService.consume`, `ConsumptionValidator` 체인, `UomService`, `InventoryQuery.available`, `InventoryService.post`, `LotService.closeIfEmpty/link`, `WoService.applyConsumption` |
+| 서비스 | `ConsumptionService.consume`, `ConsumptionValidator` 체인, `UnitService`, `InventoryQuery.available`, `InventoryService.post`, `LotService.closeIfEmpty/link`, `WoService.applyConsumption` |
 | 테이블 | 쓰기: `material_consumption` / INV: `inventory_txn`, `inventory_balance` / LOT: `lot`, `lot_genealogy` / WO: `wo_material` |
 
 ### 흐름도
@@ -182,7 +182,7 @@ flowchart TD
 
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
-| 1 | 수량 환산(BOM 라인 단위 또는 기준 단위), 기본값 = min(남은 소요량, LOT 잔량) | `UomService.toBase` | UOM-E001, UOM-E003 |
+| 1 | 수량 환산(BOM 라인 단위 또는 기준 단위), 기본값 = min(남은 소요량, LOT 잔량) | `UnitService.toBase` | UNIT-E001, UNIT-E003 |
 | 2 | 잠금: 지시 → 공정 LOT → 자재 LOT | `WoService.lockForProduction`, `lot FOR UPDATE` | PLT-E014 |
 | 3 | 검증 체인 1~11(SPEC-PRD PRD-F03 표 순서) | `ConsumptionValidator`들 | 각 오류 코드 / 경고 수집 |
 | 4 | 경고 있고 미확인이면 409 반환 | – | 롤백, 저장 없음 |
@@ -226,7 +226,7 @@ T-PRD-03 [부분 실적] 또는 [완료]. 간이 모드(`START_AND_REPORT`)는 F
 | 구분 | 대상 |
 |---|---|
 | 화면 | T-PRD-03 |
-| 서비스 | `WipOperationService.report`, `BackflushService`, `ReceiptService`(PRD-F05), `UomService`, `RequirementCalculator`, `InventoryQuery`, `InventoryService.post`, `LotService.split/create/link/moveToOperation/toStock/closeIfEmpty`, `WoService.applyProgress/applyConsumption` |
+| 서비스 | `WipOperationService.report`, `BackflushService`, `ReceiptService`(PRD-F05), `UnitService`, `RequirementCalculator`, `InventoryQuery`, `InventoryService.post`, `LotService.split/create/link/moveToOperation/toStock/closeIfEmpty`, `WoService.applyProgress/applyConsumption` |
 | 테이블 | 쓰기: `wip_op_record`, `defect_record`, `material_consumption` / INV·LOT·WO 서비스 경유 |
 
 ### 흐름도 (1/2) 수량 검증부터 누적까지
@@ -284,7 +284,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | 잠금: 지시 → 공정 실적 → 공정 LOT | `WoService.lockForProduction`, `wip_op_record FOR UPDATE`, `lot FOR UPDATE` | PLT-E014 |
 | 2 | 상태 확인 | – | PRD-E015, PRD-E012, PRD-E018, LOT-E009 |
-| 3 | 공정 단위 환산(원본 보관) | `UomService.toBase` | UOM-E001 |
+| 3 | 공정 단위 환산(원본 보관) | `UnitService.toBase` | UNIT-E001 |
 | 4 | 공정 누적·지시 누적 상한 확인 | `work_order.over_production_rate` | PRD-E006 |
 | 5 | 불량 코드 확인 | `defect_code` 조회 | PRD-E011 |
 | 6 | 백플러시: 대상 자재, 차감 수량 계산(정수 올림), FIFO/FEFO 순 LOT 선택, LOT마다 CON·소진·계보·투입 기록·`applyConsumption` | `RequirementCalculator`, `InventoryQuery.available`, `InventoryService.post`, `LotService`, `material_consumption`, `WoService` | PRD-E013 |
@@ -499,3 +499,4 @@ flowchart TD
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
 | v1.1 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영(검증·스냅샷·작업 시작 흐름) |
+| v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

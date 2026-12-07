@@ -104,7 +104,7 @@ CREATE TABLE permission (
     id                 uuid PRIMARY KEY DEFAULT uuid(),
     tenant_id          uuid,     -- NULL = 패키지 권한 (애플리케이션이 기동 시 등록)
     permission_code    varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- {PART}_{ACTION}
-    part_code          varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- PLT, MD, UOM, INV, LOT, WO, PRD, QC, IF, (확장 모듈)
+    part_code          varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- PLT, MD, UNIT, INV, LOT, WO, PRD, QC, IF, (확장 모듈)
     name_key           varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- 화면 표시 메시지 키
     is_active          boolean NOT NULL DEFAULT true,
     created_at         datetime(6) NOT NULL DEFAULT current_timestamp(6),
@@ -202,7 +202,7 @@ CREATE INDEX ix_code_value_group ON code_value (code_group_id, sort_order);
 CREATE TABLE i18n_text (
     id           uuid PRIMARY KEY DEFAULT uuid(),
     tenant_id    uuid,           -- NULL = 시스템 공통 데이터 번역 (표준 단위 등)
-    entity_type  varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                        -- ITEM, UOM, CODE_VALUE, DEFECT_CODE, OPERATION ...
+    entity_type  varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                        -- ITEM, UNIT, CODE_VALUE, DEFECT_CODE, OPERATION ...
     entity_id    uuid NOT NULL,
     field        varchar(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,                        -- name, symbol, description ...
     lang         varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -694,8 +694,8 @@ CREATE TABLE item (
     item_type           varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- 공통코드 ITEM_TYPE: RM / SF / FG + 고객사 추가
     item_class          varchar(2) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,               -- LOT·재고 분류 RM / SF / FG (lot.lot_class 의 원천)
     spec                varchar(200),
-    base_uom_id         uuid NOT NULL,               -- ref: uom(id)
-    secondary_uom_id    uuid,                               -- ref: uom(id)
+    base_unit_id         uuid NOT NULL,               -- ref: unit(id)
+    secondary_unit_id    uuid,                               -- ref: unit(id)
     catch_weight        boolean NOT NULL DEFAULT false,
     cw_expected_factor  decimal(38,18) CHECK (cw_expected_factor > 0),                           -- 1 기준 단위당 보조 단위 기대값
     cw_tolerance_pct    decimal(7,4),                             -- 3.0000 = ±3%
@@ -713,7 +713,7 @@ CREATE TABLE item (
     CONSTRAINT ck_item_class CHECK (item_class IN ('RM','SF','FG')),
     CONSTRAINT ck_item_std_type CHECK (item_type NOT IN ('RM','SF','FG') OR item_type = item_class),
     CONSTRAINT ck_item_cw CHECK (NOT catch_weight OR
-        (secondary_uom_id IS NOT NULL AND cw_expected_factor IS NOT NULL AND cw_tolerance_pct IS NOT NULL)),
+        (secondary_unit_id IS NOT NULL AND cw_expected_factor IS NOT NULL AND cw_tolerance_pct IS NOT NULL)),
     CONSTRAINT ck_item_cw_pct CHECK (cw_tolerance_pct IS NULL OR cw_tolerance_pct >= 0),
     CONSTRAINT ck_item_shelf_life CHECK (shelf_life_days IS NULL OR shelf_life_days > 0),
     CONSTRAINT ck_item_source CHECK (source IN ('MANUAL','EXCEL','ERP'))
@@ -730,7 +730,7 @@ CREATE TABLE bom_header (
     valid_from          date        NOT NULL,
     valid_to            date,                                             -- NULL = 무기한
     base_qty            decimal(18,6) NOT NULL DEFAULT 1,
-    base_uom_id         uuid NOT NULL,                             -- ref: uom(id). 상위 품목 기준 단위
+    base_unit_id         uuid NOT NULL,                             -- ref: unit(id). 상위 품목 기준 단위
     description         text,
     change_reason       text,
     source              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
@@ -760,8 +760,8 @@ CREATE TABLE bom_line (
     bom_id              uuid NOT NULL,
     line_no             int NOT NULL,               -- 10, 20, 30 ...
     child_item_id       uuid NOT NULL,
-    qty_per             decimal(18,6) NOT NULL,               -- base_qty 당 소요량 (uom_id 단위)
-    uom_id              uuid NOT NULL,               -- ref: uom(id). 라인 소요량 단위
+    qty_per             decimal(18,6) NOT NULL,               -- base_qty 당 소요량 (unit_id 단위)
+    unit_id              uuid NOT NULL,               -- ref: unit(id). 라인 소요량 단위
     loss_rate           decimal(7,4) NOT NULL DEFAULT 0,     -- 0.0300 = 3%
     op_seq              int,                            -- 투입 공정 (라우팅 op_seq). NULL = 첫 공정
     consumption_method  varchar(10) CHARACTER SET ascii COLLATE ascii_bin,                        -- NULL = item_site 설정 따름. SCAN / BACKFLUSH
@@ -823,8 +823,8 @@ CREATE TABLE routing_operation (
     allow_merge           boolean NOT NULL DEFAULT false,
     is_receipt_point      boolean NOT NULL DEFAULT false, -- 1차: 마지막 공정만 true (BR-MD-11, 서버 자동)
     qc_required           boolean NOT NULL DEFAULT false, -- 공정검사 의뢰 자동 생성
-    op_uom_id             uuid,                             -- ref: uom(id). NULL = 품목 기준 단위
-    std_cycle_sec         decimal(12,3),                    -- 2차 OEE: op_uom 1단위당 표준 시간(초)
+    op_unit_id             uuid,                             -- ref: unit(id). NULL = 품목 기준 단위
+    std_cycle_sec         decimal(12,3),                    -- 2차 OEE: op_unit 1단위당 표준 시간(초)
     receipt_warehouse_id  uuid,
     receipt_location_id   uuid,
     description           text,
@@ -965,7 +965,7 @@ CREATE TABLE inspection_spec_item (
     target_value        decimal(18,6),
     lsl                 decimal(18,6),                      -- 하한 규격
     usl                 decimal(18,6),                      -- 상한 규격
-    uom_id              uuid,                               -- ref: uom(id). 측정 단위 (BR-UOM-12)
+    unit_id              uuid,                               -- ref: unit(id). 측정 단위 (BR-UNIT-12)
     decimals            smallint,
     is_critical         boolean NOT NULL DEFAULT false, -- 불합격 시 전체 불합격 제안
     instrument          varchar(100),                       -- 측정기
@@ -985,40 +985,40 @@ CREATE TABLE inspection_spec_item (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ======================================================================
--- UOM  (SPEC-UOM_단위.md)
+-- UNIT  (SPEC-UNIT_단위.md)
 -- ======================================================================
 -- =====================================================================
--- UOM 단위 (실행 순서: PLT → MD → UOM → LOT → ...)
+-- UNIT 단위 (실행 순서: PLT → MD → UNIT → LOT → ...)
 -- 사용: PLT 공통 규칙(§14.1) — DECIMAL(18,6)·DECIMAL(38,18), 코드 컬럼 정렬 규칙
 -- 참조: MD item(id)
 -- =====================================================================
 
 -- ===== 차원 (시스템 공통, tenant_id 항상 NULL) =====
-CREATE TABLE uom_dimension (
+CREATE TABLE unit_dimension (
     id              uuid         PRIMARY KEY,
     tenant_id       uuid,                                   -- 항상 NULL (시스템 공통 행)
     dimension_code  varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                  -- COUNT / MASS / LENGTH / AREA / VOLUME / TIME / ENERGY / RATIO / PACKAGE
     dimension_name  varchar(100) NOT NULL,
-    ref_uom_code    varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                                 -- 차원 기준 단위 코드 (PACKAGE 는 NULL)
+    ref_unit_code    varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                                 -- 차원 기준 단위 코드 (PACKAGE 는 NULL)
     sort_order      int NOT NULL DEFAULT 0,
     created_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
     created_by      uuid NOT NULL,
     updated_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
     updated_by      uuid NOT NULL,
     version         int NOT NULL DEFAULT 0,
-    CONSTRAINT uq_uom_dimension_code UNIQUE (dimension_code),
-    CONSTRAINT ck_uom_dimension_system CHECK (tenant_id IS NULL),
-    CONSTRAINT ck_uom_dimension_code CHECK (dimension_code IN
+    CONSTRAINT uq_unit_dimension_code UNIQUE (dimension_code),
+    CONSTRAINT ck_unit_dimension_system CHECK (tenant_id IS NULL),
+    CONSTRAINT ck_unit_dimension_code CHECK (dimension_code IN
         ('COUNT','MASS','LENGTH','AREA','VOLUME','TIME','ENERGY','RATIO','PACKAGE')),
-    CONSTRAINT ck_uom_dimension_ref CHECK ((dimension_code = 'PACKAGE') = (ref_uom_code IS NULL))
+    CONSTRAINT ck_unit_dimension_ref CHECK ((dimension_code = 'PACKAGE') = (ref_unit_code IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ===== 단위 (시스템 표준: tenant_id NULL, 고객사 단위: tenant_id 값) =====
-CREATE TABLE uom (
+CREATE TABLE unit (
     id              uuid         PRIMARY KEY,
     tenant_id       uuid,                                   -- NULL = 시스템 표준 단위
-    uom_code        varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
-    uom_name        varchar(100) NOT NULL,                  -- 기본 언어 이름. 번역은 i18n_text(entity_type='UOM')
+    unit_code        varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    unit_name        varchar(100) NOT NULL,                  -- 기본 언어 이름. 번역은 i18n_text(entity_type='UNIT')
     dimension_code  varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     dim_factor      decimal(38,18) CHECK (dim_factor > 0),                               -- 1 단위 = dim_factor × 차원 기준 단위. PACKAGE 는 NULL
     decimals        smallint     NOT NULL DEFAULT 3,
@@ -1032,49 +1032,49 @@ CREATE TABLE uom (
     updated_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
     updated_by      uuid NOT NULL,
     version         int NOT NULL DEFAULT 0,
-    uk_uom_code varchar(78) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), uom_code)) PERSISTENT INVISIBLE,
-    CONSTRAINT uq_uom_code UNIQUE (uk_uom_code),
-    CONSTRAINT ck_uom_code_format CHECK (uom_code REGEXP '^[A-Z0-9_-]{1,20}$'),
-    CONSTRAINT ck_uom_decimals CHECK (decimals BETWEEN 0 AND 6),
-    CONSTRAINT ck_uom_rounding CHECK (rounding_mode IN ('HALF_UP','UP','DOWN')),
-    CONSTRAINT ck_uom_factor CHECK (
+    uk_unit_code varchar(78) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin AS (CONCAT_WS('|', IFNULL(CAST(tenant_id AS CHAR),'~'), unit_code)) PERSISTENT INVISIBLE,
+    CONSTRAINT uq_unit_code UNIQUE (uk_unit_code),
+    CONSTRAINT ck_unit_code_format CHECK (unit_code REGEXP '^[A-Z0-9_-]{1,20}$'),
+    CONSTRAINT ck_unit_decimals CHECK (decimals BETWEEN 0 AND 6),
+    CONSTRAINT ck_unit_rounding CHECK (rounding_mode IN ('HALF_UP','UP','DOWN')),
+    CONSTRAINT ck_unit_factor CHECK (
         (dimension_code = 'PACKAGE' AND dim_factor IS NULL) OR
         (dimension_code <> 'PACKAGE' AND dim_factor IS NOT NULL)),
-    CONSTRAINT fk_uom_dimension_code FOREIGN KEY (dimension_code) REFERENCES uom_dimension(dimension_code)
+    CONSTRAINT fk_unit_dimension_code FOREIGN KEY (dimension_code) REFERENCES unit_dimension(dimension_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-CREATE INDEX ix_uom_dimension ON uom (dimension_code);
-CREATE INDEX ix_uom_tenant ON uom (tenant_id);
+CREATE INDEX ix_unit_dimension ON unit (dimension_code);
+CREATE INDEX ix_unit_tenant ON unit (tenant_id);
 
--- BR-UOM-13: 고객사 단위 코드는 시스템 단위 코드와 같을 수 없다
+-- BR-UNIT-13: 고객사 단위 코드는 시스템 단위 코드와 같을 수 없다
 DELIMITER //
-CREATE TRIGGER trg_uom_code_not_system_ins BEFORE INSERT ON uom FOR EACH ROW
+CREATE TRIGGER trg_unit_code_not_system_ins BEFORE INSERT ON unit FOR EACH ROW
 BEGIN
     IF NEW.tenant_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM uom s WHERE s.tenant_id IS NULL AND s.uom_code = NEW.uom_code
+        SELECT 1 FROM unit s WHERE s.tenant_id IS NULL AND s.unit_code = NEW.unit_code
     ) THEN
-        SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'UOM-E012 uom code duplicates system uom';
+        SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'UNIT-E012 unit code duplicates system unit';
     END IF;
 END//
-CREATE TRIGGER trg_uom_code_not_system_upd BEFORE UPDATE ON uom FOR EACH ROW
+CREATE TRIGGER trg_unit_code_not_system_upd BEFORE UPDATE ON unit FOR EACH ROW
 BEGIN
     IF NEW.tenant_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM uom s WHERE s.tenant_id IS NULL AND s.uom_code = NEW.uom_code
+        SELECT 1 FROM unit s WHERE s.tenant_id IS NULL AND s.unit_code = NEW.unit_code
     ) THEN
-        SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'UOM-E012 uom code duplicates system uom';
+        SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'UNIT-E012 unit code duplicates system unit';
     END IF;
 END//
 DELIMITER ;
 
 
 -- ===== 품목별 환산과 용도 =====
-CREATE TABLE item_uom (
+CREATE TABLE item_unit (
     id                   uuid        PRIMARY KEY,
     tenant_id            uuid NOT NULL,
     item_id              uuid NOT NULL,
-    uom_id               uuid NOT NULL,
-    factor_to_base       decimal(38,18) CHECK (factor_to_base > 0),                                  -- 1 uom = factor × 품목 기준 단위. 가변·공통 환산 단위는 NULL
-    is_variable          boolean NOT NULL DEFAULT false,        -- ROLL, COIL 처럼 LOT마다 다름 → lot_uom_measure 필수
-    pack_parent_uom_id   uuid,            -- 포장 계층 표시용 (PLT 의 부모 = BOX)
+    unit_id               uuid NOT NULL,
+    factor_to_base       decimal(38,18) CHECK (factor_to_base > 0),                                  -- 1 unit = factor × 품목 기준 단위. 가변·공통 환산 단위는 NULL
+    is_variable          boolean NOT NULL DEFAULT false,        -- ROLL, COIL 처럼 LOT마다 다름 → lot_unit_measure 필수
+    pack_parent_unit_id   uuid,            -- 포장 계층 표시용 (PLT 의 부모 = BOX)
     use_purchase         boolean NOT NULL DEFAULT false,
     use_receipt          boolean NOT NULL DEFAULT false,
     use_issue            boolean NOT NULL DEFAULT false,        -- 투입·불출·BOM
@@ -1092,25 +1092,25 @@ CREATE TABLE item_uom (
     updated_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
     updated_by           uuid NOT NULL,
     version              int NOT NULL DEFAULT 0,
-    CONSTRAINT uq_item_uom UNIQUE (tenant_id, item_id, uom_id, valid_from),
-    CONSTRAINT ck_item_uom_variable CHECK (NOT (is_variable AND factor_to_base IS NOT NULL)),
-    CONSTRAINT ck_item_uom_period CHECK (valid_to IS NULL OR valid_to >= valid_from),
-    CONSTRAINT ck_item_uom_parent CHECK (pack_parent_uom_id IS NULL OR pack_parent_uom_id <> uom_id),
-    CONSTRAINT fk_item_uom_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_item_uom_uom_id FOREIGN KEY (uom_id) REFERENCES uom(id),
-    CONSTRAINT fk_item_uom_pack_parent_uom_id FOREIGN KEY (pack_parent_uom_id) REFERENCES uom(id)
+    CONSTRAINT uq_item_unit UNIQUE (tenant_id, item_id, unit_id, valid_from),
+    CONSTRAINT ck_item_unit_variable CHECK (NOT (is_variable AND factor_to_base IS NOT NULL)),
+    CONSTRAINT ck_item_unit_period CHECK (valid_to IS NULL OR valid_to >= valid_from),
+    CONSTRAINT ck_item_unit_parent CHECK (pack_parent_unit_id IS NULL OR pack_parent_unit_id <> unit_id),
+    CONSTRAINT fk_item_unit_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_item_unit_unit_id FOREIGN KEY (unit_id) REFERENCES unit(id),
+    CONSTRAINT fk_item_unit_pack_parent_unit_id FOREIGN KEY (pack_parent_unit_id) REFERENCES unit(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
--- 고정 계수 필수 여부(PACKAGE 차원 단위는 is_variable 또는 factor 필수)는 uom 차원 조회가 필요하므로 서비스(UOM-F02)에서 검증
-CREATE INDEX ix_item_uom_item ON item_uom (tenant_id, item_id);
+-- 고정 계수 필수 여부(PACKAGE 차원 단위는 is_variable 또는 factor 필수)는 unit 차원 조회가 필요하므로 서비스(UNIT-F02)에서 검증
+CREATE INDEX ix_item_unit_item ON item_unit (tenant_id, item_id);
 
 -- ===== LOT별 실측 환산 =====
-CREATE TABLE lot_uom_measure (
+CREATE TABLE lot_unit_measure (
     id              uuid        PRIMARY KEY,
     tenant_id       uuid NOT NULL,
     site_id         uuid NOT NULL,
-    lot_id          uuid NOT NULL,                  -- ref: lot(id)  (LOT 파트가 UOM 뒤에 생성되어 FK 없음)
+    lot_id          uuid NOT NULL,                  -- ref: lot(id)  (LOT 파트가 UNIT 뒤에 생성되어 FK 없음)
     item_id         uuid NOT NULL,
-    uom_id          uuid NOT NULL,
+    unit_id          uuid NOT NULL,
     factor_to_base  decimal(38,18) NOT NULL CHECK (factor_to_base > 0),                  -- 예: 1 ROLL = 98.5 M
     source          varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
     measured_at     datetime(6) NOT NULL DEFAULT current_timestamp(6),
@@ -1122,15 +1122,15 @@ CREATE TABLE lot_uom_measure (
     updated_at      datetime(6) NOT NULL DEFAULT current_timestamp(6),
     updated_by      uuid NOT NULL,
     version         int NOT NULL DEFAULT 0,
-    CONSTRAINT uq_lot_uom_measure UNIQUE (tenant_id, lot_id, uom_id),
-    CONSTRAINT ck_lot_uom_measure_source CHECK (source IN ('MANUAL','SCALE','METER','SUPPLIER')),
-    CONSTRAINT fk_lot_uom_measure_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_lot_uom_measure_uom_id FOREIGN KEY (uom_id) REFERENCES uom(id)
+    CONSTRAINT uq_lot_unit_measure UNIQUE (tenant_id, lot_id, unit_id),
+    CONSTRAINT ck_lot_unit_measure_source CHECK (source IN ('MANUAL','SCALE','METER','SUPPLIER')),
+    CONSTRAINT fk_lot_unit_measure_item_id FOREIGN KEY (item_id) REFERENCES item(id),
+    CONSTRAINT fk_lot_unit_measure_unit_id FOREIGN KEY (unit_id) REFERENCES unit(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-CREATE INDEX ix_lot_uom_measure_item ON lot_uom_measure (tenant_id, item_id);
+CREATE INDEX ix_lot_unit_measure_item ON lot_unit_measure (tenant_id, item_id);
 
 -- ===== 시드: 차원 (시스템 공통) =====
-INSERT INTO uom_dimension (id, tenant_id, dimension_code, dimension_name, ref_uom_code, sort_order, created_by, updated_by) VALUES
+INSERT INTO unit_dimension (id, tenant_id, dimension_code, dimension_name, ref_unit_code, sort_order, created_by, updated_by) VALUES
  ('00000000-0000-7000-8000-00000000d001', NULL, 'COUNT',   '개수',   'EA',   1, '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),
  ('00000000-0000-7000-8000-00000000d002', NULL, 'MASS',    '질량',   'KG',   2, '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),
  ('00000000-0000-7000-8000-00000000d003', NULL, 'LENGTH',  '길이',   'M',    3, '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'),
@@ -1142,7 +1142,7 @@ INSERT INTO uom_dimension (id, tenant_id, dimension_code, dimension_name, ref_uo
  ('00000000-0000-7000-8000-00000000d009', NULL, 'PACKAGE', '포장',   NULL,   9, '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000');
 
 -- ===== 시드: 시스템 표준 단위 (tenant_id NULL) =====
-INSERT INTO uom (id, tenant_id, uom_code, uom_name, dimension_code, dim_factor, decimals, std_code, created_by, updated_by)
+INSERT INTO unit (id, tenant_id, unit_code, unit_name, dimension_code, dim_factor, decimals, std_code, created_by, updated_by)
 SELECT v.id, NULL, v.code, v.name, v.dim, v.factor, v.dec_, v.std,
        '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000'
 FROM (SELECT '00000000-0000-7000-8000-000000000101' AS id, 'EA' AS code, '개' AS name, 'COUNT' AS dim, '1' AS factor, 0 AS dec_, 'C62' AS std
@@ -1188,7 +1188,7 @@ FROM (SELECT '00000000-0000-7000-8000-000000000101' AS id, 'EA' AS code, '개' A
 -- ======================================================================
 -- =====================================================================
 -- LOT 파트 DDL (MariaDB 10.11)
--- 선행: PLT(site, 공통 규칙 §14.1), MD(item, partner), UOM(uom)
+-- 선행: PLT(site, 공통 규칙 §14.1), MD(item, partner), UNIT(unit)
 -- 뒤 순서 파트(WO, QC, IF) 참조 컬럼은 FK 없이 uuid
 -- =====================================================================
 
@@ -1207,8 +1207,8 @@ CREATE TABLE lot (
     qty                   decimal(18,6) NOT NULL DEFAULT 0,
     qty2                  decimal(18,6),
     initial_qty           decimal(18,6) NOT NULL DEFAULT 0,
-    base_uom_id           uuid NOT NULL,
-    qty2_uom_id           uuid,
+    base_unit_id           uuid NOT NULL,
+    qty2_unit_id           uuid,
     lot_date              date         NOT NULL,
     wo_id                 uuid,                              -- ref: work_order(id)
     current_wo_op_id      uuid,                              -- ref: wo_operation(id)
@@ -1264,8 +1264,8 @@ CREATE TABLE lot (
     CONSTRAINT ck_lot_split_parent CHECK (origin <> 'SPLIT' OR parent_lot_id IS NOT NULL),
     CONSTRAINT fk_lot_site_id FOREIGN KEY (site_id) REFERENCES site(id),
     CONSTRAINT fk_lot_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_lot_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
-    CONSTRAINT fk_lot_qty2_uom_id FOREIGN KEY (qty2_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_lot_base_unit_id FOREIGN KEY (base_unit_id) REFERENCES unit(id),
+    CONSTRAINT fk_lot_qty2_unit_id FOREIGN KEY (qty2_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_lot_parent_lot_id FOREIGN KEY (parent_lot_id) REFERENCES lot(id),
     CONSTRAINT fk_lot_supplier_id FOREIGN KEY (supplier_id) REFERENCES partner(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1454,9 +1454,9 @@ DELIMITER ;
 -- INV  (SPEC-INV_재고출하.md)
 -- ======================================================================
 -- =====================================================================
--- INV 재고·출하 (실행 순서: PLT → MD → UOM → LOT → INV → WO → ...)
+-- INV 재고·출하 (실행 순서: PLT → MD → UNIT → LOT → INV → WO → ...)
 -- 사용: PLT 공통 규칙(§14.1) — DECIMAL(18,6), 코드 컬럼 정렬 규칙
--- 참조(FK): MD item, location, warehouse, partner / UOM uom / LOT lot
+-- 참조(FK): MD item, location, warehouse, partner / UNIT unit / LOT lot
 -- 참조(FK 없음): WO material_request(_line), PRD wip_op_record, QC qc_disposition
 -- =====================================================================
 
@@ -1476,7 +1476,7 @@ CREATE TABLE inventory_txn (
     stock_status        varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     qty_delta           decimal(18,6) NOT NULL,     -- 기준 단위, 부호 있음
     qty2_delta          decimal(18,6),                    -- 보조 단위 (이중 단위 품목)
-    input_uom_id        uuid,
+    input_unit_id        uuid,
     input_qty           decimal(18,6),
     ref_doc_type        varchar(20) CHARACTER SET ascii COLLATE ascii_bin,              -- RECEIPT / MOVE / MAT_REQUEST / PROD_REPORT / SHIPMENT / ADJUSTMENT / LOT_STATUS / LOT_SPLIT / LOT_MERGE / MISC_ISSUE
     ref_doc_id          uuid,                     -- ref: 문서 id (material_request, wip_op_record 등 뒤 순서 파트는 FK 없음)
@@ -1497,13 +1497,13 @@ CREATE TABLE inventory_txn (
             WHEN txn_type IN ('ISS','CON','SHP','SCR','RTN') THEN (qty_delta < 0) = (reversal_of_txn_id IS NULL)
             ELSE true                                         -- MOV, STS, ADJ: ± (짝 검증은 서비스)
         END),
-    CONSTRAINT ck_inventory_txn_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL)),
+    CONSTRAINT ck_inventory_txn_input CHECK ((input_unit_id IS NULL) = (input_qty IS NULL)),
     CONSTRAINT ck_inventory_txn_reversal_self CHECK (reversal_of_txn_id IS NULL OR reversal_of_txn_id <> id),
     CONSTRAINT fk_inventory_txn_item_id FOREIGN KEY (item_id) REFERENCES item(id),
     CONSTRAINT fk_inventory_txn_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_inventory_txn_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse(id),
     CONSTRAINT fk_inventory_txn_location_id FOREIGN KEY (location_id) REFERENCES location(id),
-    CONSTRAINT fk_inventory_txn_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_inventory_txn_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_inventory_txn_reversal_of_txn_id FOREIGN KEY (reversal_of_txn_id) REFERENCES inventory_txn(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ALTER TABLE inventory_txn
@@ -1600,7 +1600,7 @@ CREATE TABLE receipt_line (
     line_no           int NOT NULL,
     item_id           uuid NOT NULL,
     location_id       uuid NOT NULL,
-    input_uom_id      uuid NOT NULL,
+    input_unit_id      uuid NOT NULL,
     input_qty         decimal(18,6) NOT NULL,
     qty               decimal(18,6) NOT NULL,                     -- 기준 단위
     qty2              decimal(18,6),                                    -- 보조 단위 실측
@@ -1626,7 +1626,7 @@ CREATE TABLE receipt_line (
     CONSTRAINT fk_receipt_line_receipt_id FOREIGN KEY (receipt_id) REFERENCES receipt(id),
     CONSTRAINT fk_receipt_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
     CONSTRAINT fk_receipt_line_location_id FOREIGN KEY (location_id) REFERENCES location(id),
-    CONSTRAINT fk_receipt_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id)
+    CONSTRAINT fk_receipt_line_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_receipt_line_item ON receipt_line (tenant_id, item_id);
 -- (제외) ix_receipt_line_lots: MariaDB에는 JSON 배열용 GIN 인덱스가 없다. 배열 안의 값으로 찾는 조회는 JSON_CONTAINS (전체 검사)
@@ -1650,7 +1650,7 @@ CREATE TABLE inventory_adjustment (
     counted_qty      decimal(18,6),                                    -- 실물 수량 (실물 입력 시)
     qty_delta        decimal(18,6) NOT NULL,                     -- 기준 단위, 부호 있음
     qty2_delta       decimal(18,6),
-    input_uom_id     uuid,
+    input_unit_id     uuid,
     input_qty        decimal(18,6),
     reason_code      varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,                     -- 공통코드 INV_ADJ_REASON
     memo             text,
@@ -1682,12 +1682,12 @@ CREATE TABLE inventory_adjustment (
     CONSTRAINT ck_inventory_adjustment_return CHECK (adj_type <> 'RETURN' OR partner_id IS NOT NULL),
     CONSTRAINT ck_inventory_adjustment_posted CHECK (
         status <> 'POSTED' OR (posted_at IS NOT NULL AND lot_id IS NOT NULL AND txn_group_id IS NOT NULL)),
-    CONSTRAINT ck_inventory_adjustment_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL)),
+    CONSTRAINT ck_inventory_adjustment_input CHECK ((input_unit_id IS NULL) = (input_qty IS NULL)),
     CONSTRAINT fk_inventory_adjustment_item_id FOREIGN KEY (item_id) REFERENCES item(id),
     CONSTRAINT fk_inventory_adjustment_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_inventory_adjustment_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse(id),
     CONSTRAINT fk_inventory_adjustment_location_id FOREIGN KEY (location_id) REFERENCES location(id),
-    CONSTRAINT fk_inventory_adjustment_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_inventory_adjustment_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_inventory_adjustment_partner_id FOREIGN KEY (partner_id) REFERENCES partner(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_inventory_adjustment_status ON inventory_adjustment (tenant_id, site_id, status, requested_at);
@@ -1731,7 +1731,7 @@ CREATE TABLE ship_order_line (
     ship_order_id       uuid NOT NULL,
     line_no             int NOT NULL,
     item_id             uuid NOT NULL,
-    input_uom_id        uuid NOT NULL,   -- 판매 단위
+    input_unit_id        uuid NOT NULL,   -- 판매 단위
     input_qty           decimal(18,6) NOT NULL,
     qty                 decimal(18,6) NOT NULL,                      -- 기준 단위 지시 수량
     shipped_qty         decimal(18,6) NOT NULL DEFAULT 0,            -- 확정 출하 누계 (기준 단위)
@@ -1748,7 +1748,7 @@ CREATE TABLE ship_order_line (
     CONSTRAINT ck_ship_order_line_qty CHECK (input_qty > 0 AND qty > 0 AND shipped_qty >= 0),
     CONSTRAINT fk_ship_order_line_ship_order_id FOREIGN KEY (ship_order_id) REFERENCES ship_order(id),
     CONSTRAINT fk_ship_order_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_ship_order_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id)
+    CONSTRAINT fk_ship_order_line_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_ship_order_line_item ON ship_order_line (tenant_id, item_id);
 
@@ -1799,7 +1799,7 @@ CREATE TABLE shipment_line (
     location_id         uuid NOT NULL,
     qty                 decimal(18,6) NOT NULL,                      -- 기준 단위
     qty2                decimal(18,6),
-    input_uom_id        uuid,
+    input_unit_id        uuid,
     input_qty           decimal(18,6),
     box_no              varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,                               -- 박스·팔레트 번호 (2차, OI-LOT-10)
     picked_at           datetime(6) NOT NULL DEFAULT current_timestamp(6),
@@ -1812,13 +1812,13 @@ CREATE TABLE shipment_line (
     version             int NOT NULL DEFAULT 0,
     CONSTRAINT uq_shipment_line_pick UNIQUE (shipment_id, ship_order_line_id, lot_id, location_id),
     CONSTRAINT ck_shipment_line_qty CHECK (qty > 0 AND (qty2 IS NULL OR qty2 >= 0)),
-    CONSTRAINT ck_shipment_line_input CHECK ((input_uom_id IS NULL) = (input_qty IS NULL)),
+    CONSTRAINT ck_shipment_line_input CHECK ((input_unit_id IS NULL) = (input_qty IS NULL)),
     CONSTRAINT fk_shipment_line_shipment_id FOREIGN KEY (shipment_id) REFERENCES shipment(id),
     CONSTRAINT fk_shipment_line_ship_order_line_id FOREIGN KEY (ship_order_line_id) REFERENCES ship_order_line(id),
     CONSTRAINT fk_shipment_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
     CONSTRAINT fk_shipment_line_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_shipment_line_location_id FOREIGN KEY (location_id) REFERENCES location(id),
-    CONSTRAINT fk_shipment_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_shipment_line_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_shipment_line_inventory_txn_id FOREIGN KEY (inventory_txn_id) REFERENCES inventory_txn(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_shipment_line_lot ON shipment_line (lot_id);                 -- 정방향 추적 (LOT → 고객)
@@ -1829,9 +1829,9 @@ CREATE INDEX ix_shipment_line_so_line ON shipment_line (ship_order_line_id);
 -- WO  (SPEC-WO_작업지시.md)
 -- ======================================================================
 -- =====================================================================
--- WO 작업지시 (실행 순서: PLT → MD → UOM → LOT → INV → WO)
+-- WO 작업지시 (실행 순서: PLT → MD → UNIT → LOT → INV → WO)
 -- 참조: item, item_site, bom_header, bom_line, routing, routing_operation,
---       operation, work_center, equipment, location (MD), uom (UOM), lot (LOT)
+--       operation, work_center, equipment, location (MD), unit (UNIT), lot (LOT)
 -- PRD·QC 테이블은 FK 없이 uuid + 주석
 -- =====================================================================
 
@@ -1842,9 +1842,9 @@ CREATE TABLE work_order (
     site_id                uuid NOT NULL,
     wo_no                  varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     item_id                uuid NOT NULL,
-    base_uom_id            uuid NOT NULL,     -- 생성 시점 품목 기준 단위 스냅샷
+    base_unit_id            uuid NOT NULL,     -- 생성 시점 품목 기준 단위 스냅샷
     plan_qty               decimal(18,6) NOT NULL,                        -- 기준 단위
-    input_uom_id           uuid,              -- 입력 원본 단위
+    input_unit_id           uuid,              -- 입력 원본 단위
     input_qty              decimal(18,6),                                       -- 입력 원본 수량
     plan_start_date        date        NOT NULL,                        -- 사이트 현지 날짜
     plan_end_date          date        NOT NULL,
@@ -1896,8 +1896,8 @@ CREATE TABLE work_order (
     CONSTRAINT ck_work_order_released CHECK (
         status IN ('PLANNED','CANCELLED') OR released_at IS NOT NULL),
     CONSTRAINT fk_work_order_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_work_order_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
-    CONSTRAINT fk_work_order_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_work_order_base_unit_id FOREIGN KEY (base_unit_id) REFERENCES unit(id),
+    CONSTRAINT fk_work_order_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_work_order_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_work_order_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
     CONSTRAINT fk_work_order_parent_wo_id FOREIGN KEY (parent_wo_id) REFERENCES work_order(id),
@@ -1931,7 +1931,7 @@ CREATE TABLE wo_operation (
     allow_merge           boolean NOT NULL DEFAULT false,
     is_receipt_point      boolean NOT NULL DEFAULT false,
     qc_required           boolean NOT NULL DEFAULT false,
-    op_uom_id             uuid,                -- NULL = 품목 기준 단위
+    op_unit_id             uuid,                -- NULL = 품목 기준 단위
     receipt_location_id   uuid,           -- 입고점 공정의 생산입고 위치
     status                varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'WAITING',
     in_qty                decimal(18,6) NOT NULL DEFAULT 0,
@@ -1955,7 +1955,7 @@ CREATE TABLE wo_operation (
     CONSTRAINT fk_wo_operation_area_id FOREIGN KEY (area_id) REFERENCES work_center(id),
     CONSTRAINT fk_wo_operation_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_wo_operation_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
-    CONSTRAINT fk_wo_operation_op_uom_id FOREIGN KEY (op_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_wo_operation_op_unit_id FOREIGN KEY (op_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_wo_operation_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_wo_operation_area ON wo_operation (tenant_id, site_id, area_id, status);
@@ -1989,12 +1989,12 @@ CREATE TABLE wo_material (
     bom_line_id         uuid,            -- 복사 원본 (재작업 줄은 NULL)
     item_id             uuid NOT NULL,
     bom_base_qty        decimal(18,6) NOT NULL DEFAULT 1,                 -- BOM 헤더 기준 수량
-    qty_per             decimal(18,6) NOT NULL,                           -- 기준 수량당 소요량 (uom_id 단위)
-    uom_id              uuid NOT NULL,        -- BOM 라인 단위
+    qty_per             decimal(18,6) NOT NULL,                           -- 기준 수량당 소요량 (unit_id 단위)
+    unit_id              uuid NOT NULL,        -- BOM 라인 단위
     loss_rate           decimal(7,4) NOT NULL DEFAULT 0,
     op_seq              int NOT NULL,                           -- 투입 공정 (BOM 지정 없으면 첫 공정)
     consumption_method  varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'SCAN',
-    base_uom_id         uuid NOT NULL,        -- 자재 기준 단위 스냅샷
+    base_unit_id         uuid NOT NULL,        -- 자재 기준 단위 스냅샷
     required_qty        decimal(18,6) NOT NULL,                           -- 소요량 (자재 기준 단위)
     requested_qty       decimal(18,6) NOT NULL DEFAULT 0,
     issued_qty          decimal(18,6) NOT NULL DEFAULT 0,
@@ -2012,8 +2012,8 @@ CREATE TABLE wo_material (
     CONSTRAINT fk_wo_material_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
     CONSTRAINT fk_wo_material_bom_line_id FOREIGN KEY (bom_line_id) REFERENCES bom_line(id),
     CONSTRAINT fk_wo_material_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_wo_material_uom_id FOREIGN KEY (uom_id) REFERENCES uom(id),
-    CONSTRAINT fk_wo_material_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id)
+    CONSTRAINT fk_wo_material_unit_id FOREIGN KEY (unit_id) REFERENCES unit(id),
+    CONSTRAINT fk_wo_material_base_unit_id FOREIGN KEY (base_unit_id) REFERENCES unit(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_wo_material_item ON wo_material (tenant_id, site_id, item_id);
 CREATE INDEX ix_wo_material_wo_op ON wo_material (wo_id, op_seq);
@@ -2077,11 +2077,11 @@ CREATE TABLE material_request_line (
     line_no          int NOT NULL,
     wo_material_id   uuid NOT NULL,
     item_id          uuid NOT NULL,
-    base_uom_id      uuid NOT NULL,
+    base_unit_id      uuid NOT NULL,
     requested_qty    decimal(18,6) NOT NULL,          -- 자재 기준 단위
     fulfilled_qty    decimal(18,6) NOT NULL DEFAULT 0, -- StockMoved 누적 (초과 불출 허용)
     cancelled_qty    decimal(18,6) NOT NULL DEFAULT 0,
-    input_uom_id     uuid,
+    input_unit_id     uuid,
     input_qty        decimal(18,6),
     created_at       datetime(6) NOT NULL DEFAULT current_timestamp(6),
     created_by       uuid NOT NULL,
@@ -2094,8 +2094,8 @@ CREATE TABLE material_request_line (
     CONSTRAINT fk_material_request_line_mr_id FOREIGN KEY (mr_id) REFERENCES material_request(id),
     CONSTRAINT fk_material_request_line_wo_material_id FOREIGN KEY (wo_material_id) REFERENCES wo_material(id),
     CONSTRAINT fk_material_request_line_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_material_request_line_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
-    CONSTRAINT fk_material_request_line_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id)
+    CONSTRAINT fk_material_request_line_base_unit_id FOREIGN KEY (base_unit_id) REFERENCES unit(id),
+    CONSTRAINT fk_material_request_line_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_material_request_line_wm ON material_request_line (wo_material_id);
 
@@ -2103,9 +2103,9 @@ CREATE INDEX ix_material_request_line_wm ON material_request_line (wo_material_i
 -- PRD  (SPEC-PRD_생산실적.md)
 -- ======================================================================
 -- =====================================================================
--- PRD 생산실적 (실행 순서: PLT → MD → UOM → LOT → INV → WO → PRD)
+-- PRD 생산실적 (실행 순서: PLT → MD → UNIT → LOT → INV → WO → PRD)
 -- 앞 파트 테이블 FK 허용: lot, lot_genealogy, inventory_txn, work_order, wo_operation,
---   wo_material, equipment, location, uom, item, defect_code, shift
+--   wo_material, equipment, location, unit, item, defect_code, shift
 -- =====================================================================
 
 -- ===== 공정 실적 (공정 LOT의 공정별 작업 기록) =====
@@ -2129,7 +2129,7 @@ CREATE TABLE wip_op_record (
     in_qty               decimal(18,6) NOT NULL,                       -- 시작 시 투입 가능 수량 (기준 단위)
     good_qty             decimal(18,6) NOT NULL DEFAULT 0,
     defect_qty           decimal(18,6) NOT NULL DEFAULT 0,
-    op_uom_id            uuid,             -- 공정 입력 단위
+    op_unit_id            uuid,             -- 공정 입력 단위
     op_good_qty          decimal(18,6),                                      -- 공정 단위 양품 입력 원본 누적
     good_qty2            decimal(18,6),                                      -- 이중 단위 실측 (입고점)
     report_count         int NOT NULL DEFAULT 0,             -- 보고 회차 (부분 실적)
@@ -2163,7 +2163,7 @@ CREATE TABLE wip_op_record (
     CONSTRAINT fk_wip_op_record_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_wip_op_record_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
     CONSTRAINT fk_wip_op_record_shift_id FOREIGN KEY (shift_id) REFERENCES shift(id),
-    CONSTRAINT fk_wip_op_record_op_uom_id FOREIGN KEY (op_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_wip_op_record_op_unit_id FOREIGN KEY (op_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_wip_op_record_output_lot_id FOREIGN KEY (output_lot_id) REFERENCES lot(id),
     CONSTRAINT fk_wip_op_record_receipt_txn_id FOREIGN KEY (receipt_txn_id) REFERENCES inventory_txn(id),
     CONSTRAINT fk_wip_op_record_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
@@ -2190,8 +2190,8 @@ CREATE TABLE material_consumption (
     material_lot_id     uuid NOT NULL,        -- 투입된 자재 LOT
     item_id             uuid NOT NULL,
     qty                 decimal(18,6) NOT NULL,                           -- 자재 기준 단위
-    base_uom_id         uuid NOT NULL,
-    input_uom_id        uuid,
+    base_unit_id         uuid NOT NULL,
+    input_unit_id        uuid,
     input_qty           decimal(18,6),
     from_location_id    uuid,
     method              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -2218,8 +2218,8 @@ CREATE TABLE material_consumption (
     CONSTRAINT fk_material_consumption_target_lot_id FOREIGN KEY (target_lot_id) REFERENCES lot(id),
     CONSTRAINT fk_material_consumption_material_lot_id FOREIGN KEY (material_lot_id) REFERENCES lot(id),
     CONSTRAINT fk_material_consumption_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_material_consumption_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
-    CONSTRAINT fk_material_consumption_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_material_consumption_base_unit_id FOREIGN KEY (base_unit_id) REFERENCES unit(id),
+    CONSTRAINT fk_material_consumption_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_material_consumption_from_location_id FOREIGN KEY (from_location_id) REFERENCES location(id),
     CONSTRAINT fk_material_consumption_inventory_txn_id FOREIGN KEY (inventory_txn_id) REFERENCES inventory_txn(id),
     CONSTRAINT fk_material_consumption_genealogy_id FOREIGN KEY (genealogy_id) REFERENCES lot_genealogy(id),
@@ -2241,7 +2241,7 @@ CREATE TABLE defect_record (
     lot_id            uuid NOT NULL,        -- 불량이 난 공정 LOT
     defect_code_id    uuid NOT NULL,
     qty               decimal(18,6) NOT NULL,                           -- 기준 단위
-    input_uom_id      uuid,
+    input_unit_id      uuid,
     input_qty         decimal(18,6),
     handling          varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     child_lot_id      uuid,                 -- SPLIT_HOLD 시 분할된 불량 LOT
@@ -2261,7 +2261,7 @@ CREATE TABLE defect_record (
     CONSTRAINT fk_defect_record_wo_op_id FOREIGN KEY (wo_op_id) REFERENCES wo_operation(id),
     CONSTRAINT fk_defect_record_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_defect_record_defect_code_id FOREIGN KEY (defect_code_id) REFERENCES defect_code(id),
-    CONSTRAINT fk_defect_record_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_defect_record_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_defect_record_child_lot_id FOREIGN KEY (child_lot_id) REFERENCES lot(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_defect_record_op ON defect_record (op_record_id);
@@ -2275,7 +2275,7 @@ CREATE INDEX ix_defect_record_child ON defect_record (child_lot_id);
 -- =====================================================================
 -- QC 파트 DDL (MariaDB 10.11)
 -- 선행: PLT(site, 공통 규칙 §14.1), MD(item, partner, location, defect_code,
---       inspection_spec, inspection_spec_item), UOM(uom), LOT(lot),
+--       inspection_spec, inspection_spec_item), UNIT(unit), LOT(lot),
 --       INV(receipt_line, ship_order, inventory_adjustment), WO(work_order, wo_operation), PRD(wip_op_record)
 -- =====================================================================
 
@@ -2403,7 +2403,7 @@ CREATE TABLE inspection_result_item (
     lsl                decimal(18,6),                    -- 스냅샷: 하한
     usl                decimal(18,6),                    -- 스냅샷: 상한
     target_value       decimal(18,6),
-    uom_id             uuid,
+    unit_id             uuid,
     max_defect_count   int NOT NULL DEFAULT 0,
     measured_value     decimal(18,6),
     text_value         varchar(20) CHARACTER SET ascii COLLATE ascii_bin,
@@ -2432,7 +2432,7 @@ CREATE TABLE inspection_result_item (
     CONSTRAINT fk_inspection_result_item_insp_result_id FOREIGN KEY (insp_result_id) REFERENCES inspection_result(id),
     CONSTRAINT fk_inspection_result_item_insp_request_id FOREIGN KEY (insp_request_id) REFERENCES inspection_request(id),
     CONSTRAINT fk_inspection_result_item_spec_item_id FOREIGN KEY (spec_item_id) REFERENCES inspection_spec_item(id),
-    CONSTRAINT fk_inspection_result_item_uom_id FOREIGN KEY (uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_inspection_result_item_unit_id FOREIGN KEY (unit_id) REFERENCES unit(id),
     CONSTRAINT fk_inspection_result_item_defect_code_id FOREIGN KEY (defect_code_id) REFERENCES defect_code(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_iri_request ON inspection_result_item (insp_request_id);

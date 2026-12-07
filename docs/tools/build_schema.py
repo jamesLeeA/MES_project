@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ORDER = [
     ("PLT", "SPEC-PLT_플랫폼공통.md"),
     ("MD", "SPEC-MD_기준정보.md"),
-    ("UOM", "SPEC-UOM_단위.md"),
+    ("UNIT", "SPEC-UNIT_단위.md"),
     ("LOT", "SPEC-LOT_LOT추적.md"),
     ("INV", "SPEC-INV_재고출하.md"),
     ("WO", "SPEC-WO_작업지시.md"),

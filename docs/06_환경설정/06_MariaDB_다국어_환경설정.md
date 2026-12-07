@@ -3,10 +3,10 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | DOC-ENV-MARIADB |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 검증 환경 | MariaDB **10.11.14** (Ubuntu 24.04). 이 문서의 측정 결과는 모두 이 환경에서 실제로 실행해 확인한 값이다 |
-| PPT | [06_MariaDB_다국어_환경설정_v1.1.pptx](./06_MariaDB_다국어_환경설정_v1.1.pptx) |
+| PPT | [06_MariaDB_다국어_환경설정_v1.2.pptx](./06_MariaDB_다국어_환경설정_v1.2.pptx) |
 | 함께 쓰는 파일 | [mariadb-i18n.cnf](./mariadb-i18n.cnf) (권장 서버 설정) · [mariadb-i18n-verify.sql](./mariadb-i18n-verify.sql) (환경 점검 스크립트) |
 | 관련 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) §4.6 다국어 · [01 개발범위 정의서](../01_개발범위/01_개발범위_정의서.md) 결정 D-TEC-03 |
 
@@ -347,7 +347,7 @@ mariadb --default-character-set=utf8mb4 -u root -p < docs/06_환경설정/mariad
 | 추적 함수 | `lot_trace` 프로시저(재귀 CTE, 경로 문자열 + `FIND_IN_SET`로 순환 방지) |
 | 중복 무시·갱신 | `INSERT IGNORE`, `ON DUPLICATE KEY UPDATE … RETURNING`(10.5+) — 채번에서 확인 |
 | 행 잠금 건너뛰기(이벤트 발행기) | `FOR UPDATE SKIP LOCKED` (10.6+) |
-| 기간 겹침 배타 제약 | 없음 → 응용 프로그램이 검증(BR-MD-08, BR-UOM-10) |
+| 기간 겹침 배타 제약 | 없음 → 응용 프로그램이 검증(BR-MD-08, BR-UNIT-10) |
 
 **실행 시 확인한 동작**: 시스템 행(`tenant_id` NULL) 중복 역할 코드는 유일 키 위반, 소문자 테넌트 코드와 지원하지 않는 기본 언어는 CHECK 위반, `audit_log` UPDATE·DELETE는 트리거 거부, 시스템 단위 코드와 같은 고객사 단위는 트리거 거부, 채번 `ON DUPLICATE KEY UPDATE … RETURNING`은 1·2로 증가, 중복 `INSERT IGNORE`는 영향 행 0, `lot_trace` 정·역방향·순환 방지·잘못된 방향 오류.
 
@@ -372,3 +372,4 @@ mariadb --default-character-set=utf8mb4 -u root -p < docs/06_환경설정/mariad
 | v1.0 | 2026-12-03 | 최초 작성. MariaDB 10.11.14에서 문자 집합·정렬 규칙·인덱스 한계·접속·CSV·덤프를 실제 실행해 검증하고 서버 설정 파일, 점검 스크립트(20항목)와 함께 정리 |
 | v1.0.1 | 2026-12-03 | Python(PyMySQL 2.2.8, Python 3.13) 접속 설정을 실행해 확인 |
 | v1.1 | 2026-12-03 | §12를 'DDL 변환 결과'로 전면 개정: 9개 파트 DDL을 MariaDB 10.11.14에서 실행 검증(테이블 75, 외래 키 212, 트리거 9, 프로시저 1), 바꾼 구문과 미확인 사항 정리 |
+| v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

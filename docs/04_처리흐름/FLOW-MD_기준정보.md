@@ -3,13 +3,13 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-MD |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-MD 기준정보 운영명세서](../05_파트명세/SPEC-MD_기준정보.md) |
 
 > 모든 쓰기 흐름은 공통 파이프라인(인증 → 테넌트 설정 → 멱등성 → 검증 → 잠금 → 처리 → 감사로그 → outbox → 커밋)을 따른다. 아래 단계 표는 MD 고유 처리만 적는다.
-> 단위·재고·작업지시 관련 검증은 `MasterDataValidator` SPI(SPEC-MD §3.3)로 UOM·INV·WO 구현을 호출한다.
+> 단위·재고·작업지시 관련 검증은 `MasterDataValidator` SPI(SPEC-MD §3.3)로 UNIT·INV·WO 구현을 호출한다.
 
 ---
 
@@ -17,7 +17,7 @@
 
 | ID | 이름 | 관련 기능 ID | 트리거 |
 |---|---|---|---|
-| FLOW-MD-01 | 기준정보 등록 순서 | MD-F01 ~ F12, UOM-F01·F02 | 도입 초기 데이터 준비, 신규 공장·품목 추가 |
+| FLOW-MD-01 | 기준정보 등록 순서 | MD-F01 ~ F12, UNIT-F01·F02 | 도입 초기 데이터 준비, 신규 공장·품목 추가 |
 | FLOW-MD-02 | BOM 버전 승인 | MD-F03 | 기준정보 담당이 DRAFT BOM 승인 요청 |
 | FLOW-MD-03 | 라우팅 등록·검증 | MD-F05 (MD-F04·F06·F07 참조) | 라우팅 저장·승인 요청 |
 | FLOW-MD-04 | 엑셀 일괄 등록 | MD-F13, IF-F01 | 엑셀 업로드 |
@@ -35,9 +35,9 @@
 - 신규 공장 추가, 신규 품목 양산 준비.
 
 ### 참여자
-- 화면: W-MD-01 ~ W-MD-12, W-UOM-01·02, W-PLT(사이트·공통코드·설정)
-- 서비스: PLT(사이트, 공통코드, 설정, 다국어), MD 각 서비스, UOM 단위·품목 단위 서비스
-- 테이블: `site`, `code_value`, `config_value`, MD 소유 18개 테이블, `uom`, `item_uom`
+- 화면: W-MD-01 ~ W-MD-12, W-UNIT-01·02, W-PLT(사이트·공통코드·설정)
+- 서비스: PLT(사이트, 공통코드, 설정, 다국어), MD 각 서비스, UNIT 단위·품목 단위 서비스
+- 테이블: `site`, `code_value`, `config_value`, MD 소유 18개 테이블, `unit`, `item_unit`
 
 ### 흐름도
 
@@ -48,9 +48,9 @@ flowchart TD
     A --> D["MD-F08 창고·로케이션"]
     B --> D
     A --> E["MD-F11 거래처"]
-    A --> F["UOM-F01 단위 마스터"]
+    A --> F["UNIT-F01 단위 마스터"]
     F --> G["MD-F01 품목"]
-    G --> H["UOM-F02 품목 단위·환산"]
+    G --> H["UNIT-F02 품목 단위·환산"]
     G --> I["MD-F02 품목-사이트 정책"]
     D --> I
     A --> J["MD-F04 공정"]
@@ -82,11 +82,11 @@ flowchart TD
 | 3 | 설비(라인 소속) | MD-F07 · `equipment` | MD-E036 |
 | 4 | 창고(기본 로케이션 자동) → 로케이션(라인 사이드는 라인 지정) | MD-F08 · `warehouse`, `location` | MD-E046 |
 | 5 | 거래처 | MD-F11 · `partner` | MD-E001 |
-| 6 | 단위 마스터(고객사 단위 SHOT, COIL 등) | UOM-F01 · `uom` | UOM 오류 |
-| 7 | 품목(기준 단위) → 품목 단위·환산 | MD-F01 · `item`, `item_site`(자동) / UOM-F02 · `item_uom` | UOM 검증기 오류 |
+| 6 | 단위 마스터(고객사 단위 SHOT, COIL 등) | UNIT-F01 · `unit` | UNIT 오류 |
+| 7 | 품목(기준 단위) → 품목 단위·환산 | MD-F01 · `item`, `item_site`(자동) / UNIT-F02 · `item_unit` | UNIT 검증기 오류 |
 | 8 | 품목-사이트 정책(LOT·검사·투입·불량·창고) | MD-F02 · `item_site` | MD-E012 ~ E016 |
 | 9 | 공정 마스터 | MD-F04 · `operation` | MD-E001 |
-| 10 | 라우팅 작성·승인 (FLOW-MD-03) | MD-F05 · `routing`, `routing_operation`, `routing_op_equipment` | MD-E035 ~ E039, UOM-E005 |
+| 10 | 라우팅 작성·승인 (FLOW-MD-03) | MD-F05 · `routing`, `routing_operation`, `routing_op_equipment` | MD-E035 ~ E039, UNIT-E005 |
 | 11 | BOM 작성·승인 (FLOW-MD-02). 하위 품목부터(원자재 → 반제품 → 완제품) | MD-F03 · `bom_header`, `bom_line` | MD-E026 순환, MD-E034 경고 |
 | 12 | 검사기준(수입·공정·최종) 작성·승인 | MD-F12 · `inspection_spec`, `inspection_spec_item` | MD-E055 ~ E058 |
 | 13 | 근무조 → 작업자(사원증 출력) | MD-F09 · `shift`, `worker` | MD-E049, MD-E052 |
@@ -121,7 +121,7 @@ W-MD-03 "승인" 버튼 → `POST /api/v1/md/boms/{id}/approve` (`version`, `con
 
 ### 참여자
 - 화면: W-MD-03 BOM 관리
-- 서비스: `BomService.approve`, `MdVersionStateMachine`, `BomCycleChecker`, `MasterDataValidatorRegistry`(UOM·WO 구현), PLT `AuditService`, `OutboxService`
+- 서비스: `BomService.approve`, `MdVersionStateMachine`, `BomCycleChecker`, `MasterDataValidatorRegistry`(UNIT·WO 구현), PLT `AuditService`, `OutboxService`
 - 테이블: `bom_header`, `bom_line`, `item`, `routing`, `routing_operation`
 
 ### 흐름도
@@ -140,9 +140,9 @@ flowchart TD
     G -->|예| H["순환·깊이 검사"]
     H --> I{"순환 없음"}
     I -->|아니오| E5["MD-E026 경로 표시"]
-    I -->|예| J["SPI 검증 UOM 단위 환산"]
+    I -->|예| J["SPI 검증 UNIT 단위 환산"]
     J --> K{"오류 없음"}
-    K -->|아니오| E6["UOM-E001 등"]
+    K -->|아니오| E6["UNIT-E001 등"]
     K -->|예| L["유효기간 겹침 검사"]
     L --> M{"이후 시작 승인본 있음"}
     M -->|예| E7["MD-E009"]
@@ -166,7 +166,7 @@ flowchart TD
 | 4 | 라인 수, 자기 승인 | `BomService` | MD-E028 / MD-E029 |
 | 5 | 각 라인 하위 품목 활성·자기 참조 | `item`, `bom_line` | MD-E004 / MD-E023 |
 | 6 | 라인마다 순환 검사(SPEC-MD §6.1 재귀 쿼리), 깊이 검사 | `BomCycleChecker` · `bom_header`, `bom_line` | MD-E026 / MD-E027 |
-| 7 | SPI `validateApprove(BOM)` — UOM: 헤더 기준 단위 = 품목 기준 단위, 라인 단위 환산 가능 | UOM 구현 | UOM-E001 / E002 |
+| 7 | SPI `validateApprove(BOM)` — UNIT: 헤더 기준 단위 = 품목 기준 단위, 라인 단위 환산 가능 | UNIT 구현 | UNIT-E001 / E002 |
 | 8 | 유효기간 겹침: `valid_from ≥ 새 valid_from`인 승인본 존재 여부 | `bom_header` | MD-E009 |
 | 9 | 경고: 투입 공정이 라우팅에 없음, 하위 반제품 BOM 미승인 | `routing_operation`, `bom_header` | 409 + warnings |
 | 10 | 이전 승인본 중 `valid_from < 새 valid_from`이고 겹치는 것의 `valid_to = 새 valid_from − 1일` | `bom_header` UPDATE | – |
@@ -188,7 +188,7 @@ flowchart TD
 | `client_request_log` | 1건 |
 
 ### 이벤트
-- 발행: `MasterDataChanged(BOM, APPROVED)`. 구독: UOM 캐시 무효화. 이미 확정된 작업지시는 스냅샷을 쓰므로 반응하지 않는다.
+- 발행: `MasterDataChanged(BOM, APPROVED)`. 구독: UNIT 캐시 무효화. 이미 확정된 작업지시는 스냅샷을 쓰므로 반응하지 않는다.
 
 ### 순서도 (sequenceDiagram)
 
@@ -198,7 +198,7 @@ sequenceDiagram
     participant API as MD API
     participant B as BomService
     participant V as ValidatorRegistry
-    participant UOM as UomMasterDataValidator
+    participant UNIT as UnitMasterDataValidator
     participant DB as MariaDB
     participant P as PLT Audit Outbox
     U->>API: POST boms id approve
@@ -208,8 +208,8 @@ sequenceDiagram
     B->>B: 상태 버전 라인 자기승인 검사
     B->>DB: 순환 검사 재귀 쿼리
     B->>V: validateApprove(BOM)
-    V->>UOM: 단위 환산 검사
-    UOM-->>V: violations
+    V->>UNIT: 단위 환산 검사
+    UNIT-->>V: violations
     V-->>B: 오류 경고 목록
     alt 오류 있음
         B-->>API: 오류 코드
@@ -237,7 +237,7 @@ W-MD-05 저장(`POST/PATCH /api/v1/md/routings`) → 승인(`POST /routings/{id}
 
 ### 참여자
 - 화면: W-MD-05 라우팅 관리
-- 서비스: `RoutingService.save/approve`, `MasterDataValidatorRegistry`(UOM·WO), PLT `AuditService`, `OutboxService`
+- 서비스: `RoutingService.save/approve`, `MasterDataValidatorRegistry`(UNIT·WO), PLT `AuditService`, `OutboxService`
 - 테이블: `routing`, `routing_operation`, `routing_op_equipment`, `operation`, `work_center`, `equipment`, `warehouse`, `location`, `item_site`, `inspection_spec`, `bom_line`
 
 ### 흐름도
@@ -256,7 +256,7 @@ flowchart TD
     G -->|아니오| E5["MD-E037"]
     G -->|예| H["SPI 공정 단위 환산 검사"]
     H --> I{"환산 가능"}
-    I -->|아니오| E6["UOM-E005"]
+    I -->|아니오| E6["UNIT-E005"]
     I -->|예| J["마지막 공정 생산입고 지점 자동 설정"]
     J --> K["DRAFT 저장"]
     K --> L["승인 요청"]
@@ -276,7 +276,7 @@ flowchart TD
 | 1 | 저장: 상태 확인(DRAFT·신규), `rev_no = max + 1`(신규) | `RoutingService` · `routing` | MD-E005 |
 | 2 | 품목 분류·활성, 이 사이트 `item_site` 존재 | `item`, `item_site` | MD-E022 / MD-E017 |
 | 3 | 공정 행 검증: 순번, 공정 활성, AREA(필수)·라인(선택, 그 AREA 소속 LINE), 허용 설비(선택, 범위 소속)·기본 설비 1개, 생산입고 창고·로케이션 | `operation`, `work_center`, `equipment`, `warehouse`, `location` | MD-E035 / E004 / E036 / E037 / E015 |
-| 4 | SPI `validateSave(ROUTING)` — `op_uom_id` 환산 | UOM 구현 | UOM-E005 |
+| 4 | SPI `validateSave(ROUTING)` — `op_unit_id` 환산 | UNIT 구현 | UNIT-E005 |
 | 5 | 마지막 순번 공정 `is_receipt_point = true`, 나머지 false | `routing_operation` | – |
 | 6 | 공정·허용 설비 전체 교체 저장(DRAFT는 기존 행 삭제 후 INSERT) | `routing_operation`, `routing_op_equipment` | 롤백 |
 | 7 | 승인: `item_site` 행 `FOR UPDATE` | `item_site` | PLT-E014 |
@@ -487,7 +487,7 @@ flowchart TD
 | `outbox_event` | 1건 |
 
 ### 이벤트
-- `MasterDataChanged(ITEM, DEACTIVATED)` — UOM·각 파트 캐시 무효화.
+- `MasterDataChanged(ITEM, DEACTIVATED)` — UNIT·각 파트 캐시 무효화.
 
 ---
 
@@ -498,3 +498,4 @@ flowchart TD
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
 | v1.0.1 | 2026-12-03 | PostgreSQL 전용 표현(ON CONFLICT, set_config, RLS 등)을 MariaDB 기준(INSERT IGNORE, ON DUPLICATE KEY UPDATE, 요청 컨텍스트)으로 정정 |
 | v1.1 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영(검증·스냅샷·작업 시작 흐름) |
+| v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

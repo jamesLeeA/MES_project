@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-QC |
-| 버전 | v1.0.1 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-QC 품질검사 운영명세서](../05_파트명세/SPEC-QC_품질검사.md) |
@@ -332,7 +332,7 @@ flowchart TD
 | `outbox_event` | INSERT | `QcDispositionDecided` (건마다) |
 
 ### 이벤트
-- 발행: `QcDispositionDecided` (dispositionId, dispNo, inspRequestId, disposition, lotId, lotNo, itemId, qty, uom, reasonCode, invAdjustmentId, concessionCondition)
+- 발행: `QcDispositionDecided` (dispositionId, dispNo, inspRequestId, disposition, lotId, lotNo, itemId, qty, unit, reasonCode, invAdjustmentId, concessionCondition)
 - 함께 발행: (LOT) `LotSplit`, `LotStatusChanged`, (INV) `InventoryAdjusted`
 - 구독: `WorkOrderCreated` (WO) — 재작업 처리 건 연결
 
@@ -502,3 +502,4 @@ flowchart TD
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
 | v1.0.1 | 2026-12-03 | PostgreSQL 전용 표현(ON CONFLICT, set_config, RLS 등)을 MariaDB 기준(INSERT IGNORE, ON DUPLICATE KEY UPDATE, 요청 컨텍스트)으로 정정 |
+| v1.1 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

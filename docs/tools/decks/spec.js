@@ -2,7 +2,7 @@ pres.title = "MES 전체 운영명세서";
 const PARTS = [
   ["PLT", "플랫폼 공통", "테넌트·사이트 · 사용자·권한 · 다국어 · 감사로그 · 채번 · 설정 · 이벤트"],
   ["MD", "기준정보", "품목 · BOM · 공정·라우팅 · 작업장·설비 · 창고 · 작업자 · 검사기준 · 거래처"],
-  ["UOM", "단위", "단위 마스터 · 환산 · 이중 단위 · 정밀도"],
+  ["UNIT", "단위", "단위 마스터 · 환산 · 이중 단위 · 정밀도"],
   ["INV", "재고·출하", "재고 기록·잔량 · 입고 · 이동·불출 · 조정 · 출하 · 정합성"],
   ["LOT", "LOT·추적", "LOT 생성·채번·라벨 · 상태 · 분할·병합 · 계보 · 추적"],
   ["WO", "작업지시", "생성·확정·배정 · 스냅샷 · 소요량 · 자재 요청 · 상태"],
@@ -61,7 +61,7 @@ const T1 = "01 시스템 구성";
 }
 {
   const s = content("파트 간 호출 방향", T1);
-  const pos = { PRD: [0.7, TOP + 0.3], WO: [3.3, TOP + 0.3], LOT: [0.7, TOP + 1.8], INV: [3.3, TOP + 1.8], UOM: [5.9, TOP + 1.8], MD: [5.9, TOP + 3.3], PLT: [5.9, TOP + 4.6], QC: [0.7, TOP + 3.3], IF: [0.7, TOP + 4.6] };
+  const pos = { PRD: [0.7, TOP + 0.3], WO: [3.3, TOP + 0.3], LOT: [0.7, TOP + 1.8], INV: [3.3, TOP + 1.8], UNIT: [5.9, TOP + 1.8], MD: [5.9, TOP + 3.3], PLT: [5.9, TOP + 4.6], QC: [0.7, TOP + 3.3], IF: [0.7, TOP + 4.6] };
   const bw = 2.0, bh = 0.75;
   Object.entries(pos).forEach(([k, [x, y]]) => {
     const n = PARTS.find((p) => p[0] === k)[1];
@@ -74,7 +74,7 @@ const T1 = "01 시스템 구성";
     else if (Math.abs(ax - bx) < 0.01) line(s, ax + bw / 2, ay + (by > ay ? bh : 0), bx + bw / 2, by + (by > ay ? 0 : bh), { color: C.text2, width: 1.75, ...o });
     else path_(s, [[ax + bw, ay + bh / 2], [bx + bw / 2, ay + bh / 2], [bx + bw / 2, by + (by > ay ? 0 : bh)]], { color: C.text2, width: 1.75, ...o });
   };
-  arrow("PRD", "WO"); arrow("PRD", "LOT"); arrow("LOT", "INV"); arrow("INV", "UOM"); arrow("UOM", "MD"); arrow("MD", "PLT", {}); arrow("QC", "LOT"); arrow("WO", "INV", { dash: "dash" });
+  arrow("PRD", "WO"); arrow("PRD", "LOT"); arrow("LOT", "INV"); arrow("INV", "UNIT"); arrow("UNIT", "MD"); arrow("MD", "PLT", {}); arrow("QC", "LOT"); arrow("WO", "INV", { dash: "dash" });
   path_(s, [[pos.QC[0] + bw, pos.QC[1] + bh / 2], [pos.INV[0] + bw / 2, pos.QC[1] + bh / 2], [pos.INV[0] + bw / 2, pos.INV[1] + bh]], { color: C.text2, width: 1.75 });
   label(s, "조회", pos.WO[0] + bw / 2 + 0.05, pos.WO[1] + bh + 0.25, 0.6, { align: "left" });
   txt(s, "IF → 각 파트의 공개 서비스", pos.IF[0] + bw + 0.15, pos.IF[1], 3.6, bh, { size: 12, valign: "middle", color: C.accent5 });
@@ -82,7 +82,7 @@ const T1 = "01 시스템 구성";
     ["화살표 방향으로만 직접 호출", "반대 방향은 이벤트로 연결합니다. 예: 작업지시 확정 → 공정 LOT 생성, 불출 → 자재 요청 갱신."],
     ["다른 파트 데이터는 조회만", "변경은 소유 파트 서비스로만."],
     ["재고 변경 창구는 하나", "모든 재고 변경은 재고 파트의 등록 서비스 한 곳으로 들어갑니다."],
-    ["의존 역전", "MD가 검증기 인터페이스를 정의하고 UOM·INV·WO가 구현해 등록합니다."],
+    ["의존 역전", "MD가 검증기 인터페이스를 정의하고 UNIT·INV·WO가 구현해 등록합니다."],
     ["LOT 상태도 한 곳에서", "상태 변경 규칙은 LOT 파트에서만 검사합니다."],
     ["공통 기능", "모든 파트는 플랫폼 공통(PLT)과 기준정보 조회를 사용합니다."],
   ], { title: "규칙" });
@@ -214,7 +214,7 @@ const T3 = "03 데이터와 상태";
   const OWN = {
     PLT: ["tenant", "site", "app_user", "role · permission", "code_group · value", "i18n_text", "config_value", "numbering_rule", "audit_log", "outbox_event", "outbox_delivery"],
     MD: ["item · item_site", "bom_header · line", "operation", "routing · operation", "work_center", "equipment", "routing_op_equipment", "warehouse · location", "worker · shift", "defect_code", "partner", "inspection_spec"],
-    UOM: ["uom_dimension", "uom", "item_uom", "lot_uom_measure"],
+    UNIT: ["unit_dimension", "unit", "item_unit", "lot_unit_measure"],
     INV: ["inventory_txn", "inventory_balance", "receipt · line", "inventory_adjustment", "ship_order · line", "shipment · line"],
     LOT: ["lot", "lot_status_history", "lot_genealogy", "lot_label_print"],
     WO: ["work_order", "wo_operation", "wo_op_equipment", "wo_material", "wo_status_history", "material_request · line"],
@@ -271,7 +271,7 @@ const T3 = "03 데이터와 상태";
 }
 {
   const s = content("오류 코드 · API · 화면 규칙", T3);
-  dtable(s, "오류 코드 범위", [["PLT-E", "인증 · 권한 · 입력 형식 · 동시 수정 · 채번"], ["MD- / UOM- / INV-E", "기준정보 · 단위 환산 · 재고 수량"], ["LOT-E", "없음 · 가용 아님 · 유효기간 · 보류 · 분할 · 병합"], ["WO- / PRD-E", "작업지시 상태 · 다른 공정 · 수량 초과 · 취소 불가"], ["QC- / IF-E", "검사 · 판정 · 연동 · 출력"]], 0.5, TOP, 6.05, { rowH: 0.62, h1: "범위", h2: "주요 의미", aw: 2.0 });
+  dtable(s, "오류 코드 범위", [["PLT-E", "인증 · 권한 · 입력 형식 · 동시 수정 · 채번"], ["MD- / UNIT- / INV-E", "기준정보 · 단위 환산 · 재고 수량"], ["LOT-E", "없음 · 가용 아님 · 유효기간 · 보류 · 분할 · 병합"], ["WO- / PRD-E", "작업지시 상태 · 다른 공정 · 수량 초과 · 취소 불가"], ["QC- / IF-E", "검사 · 판정 · 연동 · 출력"]], 0.5, TOP, 6.05, { rowH: 0.62, h1: "범위", h2: "주요 의미", aw: 2.0 });
   const R = [["API", "/api/v1/{파트}/{자원} · 동작은 POST /{id}/{동작} · 수량은 문자열 값과 단위 · 날짜는 ISO 형식 · 공장은 요청 헤더로 지정"], ["오류 응답", "코드 · 메시지 키 · 번역 문장 · 상세 정보 / 경고는 확인 후 재요청"], ["화면", "웹 W-{파트}-nn (사무실) · 단말 T-{파트}-nn (현장, 스캔 중심, 큰 버튼, 1초 응답) · 1차는 웹 기반으로 둘 다"]];
   R.forEach(([t, d], i) => {
     const y = TOP + i * 1.75;
@@ -308,7 +308,7 @@ const T4 = "04 파트 간 연결";
   const F = [
     ["PLT", "F01 고객사·공장 · F02 사용자·권한 · F03 로그인 · F04 공통코드 · F05 다국어 · F06 설정 · F07 채번 · F08 변경 기록 · F09 이벤트 발행 · F10 중복 방지"],
     ["MD", "F01 품목 · F02 품목-공장 설정 · F03 BOM · F04 공정 · F05 라우팅 · F06 작업장·라인 · F07 설비 · F08 창고 · F09 작업자·근무조 · F10 불량코드 · F11 거래처 · F12 검사기준 · F13 엑셀 등록"],
-    ["UOM", "F01 단위 · F02 품목 단위·환산 · F03 LOT 실측 · F04 환산 서비스 · F05 이중 단위 검사 · F06 소요량 계산 · F07 기준정보 단위 검증"],
+    ["UNIT", "F01 단위 · F02 품목 단위·환산 · F03 LOT 실측 · F04 환산 서비스 · F05 이중 단위 검사 · F06 소요량 계산 · F07 기준정보 단위 검증"],
     ["INV", "F01 입고 · F02 이동 · F03 불출 · F04 조정 · F05 폐기 · F06 반품 · F07 출하 지시 · F08 피킹 · F09 출하 확정 · F10 조회 · F11 정합성 검증"],
     ["LOT", "F01 LOT 생성 · F02 라벨 · F03 판정 반영 · F04 보류·해제 · F05 분할 · F06 병합 · F07 추적 · F08 이력"],
     ["WO", "F01 생성 · F02 수정·취소 · F03 확정 · F04 배정 · F05 자재 요청 · F06 보류·재개 · F07 완료·마감 · F08 출력 · F09 현장 작업 목록"],

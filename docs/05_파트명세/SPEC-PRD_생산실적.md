@@ -3,16 +3,16 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-PRD |
-| 버전 | v1.2 |
+| 버전 | v1.3 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-PRD 생산실적 처리흐름](../04_처리흐름/FLOW-PRD_생산실적.md) |
-| 관련 파트 | [SPEC-WO](./SPEC-WO_작업지시.md) · [SPEC-LOT](./SPEC-LOT_LOT추적.md) · [SPEC-INV](./SPEC-INV_재고출하.md) · [SPEC-UOM](./SPEC-UOM_단위.md) · [SPEC-MD](./SPEC-MD_기준정보.md) · [SPEC-QC](./SPEC-QC_품질검사.md) |
+| 관련 파트 | [SPEC-WO](./SPEC-WO_작업지시.md) · [SPEC-LOT](./SPEC-LOT_LOT추적.md) · [SPEC-INV](./SPEC-INV_재고출하.md) · [SPEC-UNIT](./SPEC-UNIT_단위.md) · [SPEC-MD](./SPEC-MD_기준정보.md) · [SPEC-QC](./SPEC-QC_품질검사.md) |
 | 이전 문서 | `docs/_archive/specs_v0.1/SPEC-LOT-001` §5.4–5.5, §7 LOT-F08~F13, §11.3, §18 (이 문서로 옮김) |
 | 대상 독자 | 생산 현장 리더, 기획, DB 설계, 백엔드·단말 개발 |
 
 > 이 문서는 전체 운영명세서(SPEC-ALL)를 따른다. 충돌하면 SPEC-ALL이 우선한다.
-> 수량은 모두 **품목 기준 단위**로 저장하고 입력 원본을 함께 남긴다(SPEC-UOM).
+> 수량은 모두 **품목 기준 단위**로 저장하고 입력 원본을 함께 남긴다(SPEC-UNIT).
 > 이 파트는 **코어의 심장**이다. 실적 처리는 가장 먼저 만들고 가장 엄격하게 테스트한다.
 
 ---
@@ -112,7 +112,7 @@ erDiagram
 
 | 테이블 | 이름 | 설명 | 주요 컬럼 |
 |---|---|---|---|
-| `wip_op_record` | 공정 실적 | 한 공정 LOT의 한 공정 작업. 시작 시 RUNNING으로 생성, 부분 실적 누적, 완료 시 DONE, 취소 시 CANCELLED | `lot_id`, `wo_id`, `wo_op_id`, `op_seq`, `status`, `in_qty`, `good_qty`, `defect_qty`, `op_uom_id`, `op_good_qty`, `equipment_id`, `worker_ids`, `started_at`, `ended_at`, `pause_log` |
+| `wip_op_record` | 공정 실적 | 한 공정 LOT의 한 공정 작업. 시작 시 RUNNING으로 생성, 부분 실적 누적, 완료 시 DONE, 취소 시 CANCELLED | `lot_id`, `wo_id`, `wo_op_id`, `op_seq`, `status`, `in_qty`, `good_qty`, `defect_qty`, `op_unit_id`, `op_good_qty`, `equipment_id`, `worker_ids`, `started_at`, `ended_at`, `pause_log` |
 | `material_consumption` | 자재 투입 | 자재 LOT 투입 1건(스캔·백플러시). 재고 트랜잭션·계보와 1:1 | `op_record_id`, `wo_material_id`, `target_lot_id`, `material_lot_id`, `qty`, `method`, `inventory_txn_id`, `genealogy_id`, `reversed` |
 | `defect_record` | 불량 기록 | 실적 보고 1회의 불량 유형별 수량. SPLIT_HOLD면 분할된 자식 LOT 연결 | `op_record_id`, `defect_code_id`, `qty`, `handling`, `child_lot_id`, `report_seq`, `reversed` |
 
@@ -266,7 +266,7 @@ stateDiagram-v2
 2. (START 모드, LOT 미지정) PRD-F01 호출로 LOT 생성.
 3. (공정 건너뜀 확인 시) `LotService.moveToOperation(lotId, scannedWoOpId, lot.qty)` — 건너뛴 공정은 실적 없이 남고 `ext.skipped_op_seq`에 기록.
 4. **수행 위치 확정**: 설비가 있으면 `equipment.work_center_id`가 라인, 그 라인의 부모가 AREA다(`MdQuery.equipmentByCode`). 설비가 없으면(`prd.require_equipment = false`) `wo_operation.area_id`·`work_center_id`를 그대로 쓴다. 이렇게 공정·AREA·라인·설비가 시작 시점에 확정된다.
-5. `wip_op_record` INSERT: status RUNNING, `in_qty = lot.qty`, `op_seq`, `area_id`, `work_center_id`(라인), `equipment_id`, `worker_ids`, `shift_id`(시각으로 MD 근무조 결정), `work_date`(근무조 시작일 기준 업무 일자), `op_uom_id`(= `wo_operation.op_uom_id`).
+5. `wip_op_record` INSERT: status RUNNING, `in_qty = lot.qty`, `op_seq`, `area_id`, `work_center_id`(라인), `equipment_id`, `worker_ids`, `shift_id`(시각으로 MD 근무조 결정), `work_date`(근무조 시작일 기준 업무 일자), `op_unit_id`(= `wo_operation.op_unit_id`).
 6. `LotService.setOpState(lotId, 'RUNNING')`.
 7. `WoService.markInProgress(woId, woOpId, in_qty)` — 지시 RELEASED → IN_PROGRESS, 공정 WAITING → IN_PROGRESS.
 8. `OutboxService.append(WipOperationStarted)`.
@@ -282,7 +282,7 @@ stateDiagram-v2
 | 단계 | C |
 | 호출 | T-PRD-02 자재 투입, `POST /api/v1/prd/op-records/{id}/consumptions` |
 | 권한 | `PRD_CONSUME` |
-| 입력 | `op_record_id`(또는 런카드 스캔으로 찾은 RUNNING 기록), `material_lot_no`(스캔), `qty {value, uom}`(선택), `wo_material_id`(선택, 같은 품목이 여러 줄일 때), `from_location_id`(선택, 비우면 LOT 잔량 위치 자동), `confirmWarnings`, `client_request_id` |
+| 입력 | `op_record_id`(또는 런카드 스캔으로 찾은 RUNNING 기록), `material_lot_no`(스캔), `qty {value, unit}`(선택), `wo_material_id`(선택, 같은 품목이 여러 줄일 때), `from_location_id`(선택, 비우면 LOT 잔량 위치 자동), `confirmWarnings`, `client_request_id` |
 
 **검증 체인 (`ConsumptionValidator`, 순서대로)**
 
@@ -297,17 +297,17 @@ stateDiagram-v2
 | 7 | `ExpiryValidator` | `expiry_date ≥ 업무 일자`. LOT 설정 `lot.expired_lot_policy` BLOCK=오류, WARN=경고 | LOT-E005 | 설정(기본 강제) |
 | 8 | `LocationValidator` | `prd.require_issue_before_consume = true`면 자재 잔량이 **라인 현장 로케이션**에 있어야 함 | PRD-E019 | 설정 |
 | 9 | `IssueRuleValidator` | 같은 범위(`prd.fifo_scope`: LINE/SITE)에 더 먼저 써야 할 가용 LOT이 있음(`item_site.issue_rule` FIFO/FEFO). `issue_rule_enforce` OFF=무시, WARN=경고, BLOCK=오류 | PRD-E004 | 설정(기본 WARN) |
-| 10 | `QtyValidator` | 수량 > 0, 정수 단위 확인, 투입 위치 잔량 ≥ 수량 | PRD-E006, UOM-E003 | 강제 |
+| 10 | `QtyValidator` | 수량 > 0, 정수 단위 확인, 투입 위치 잔량 ≥ 수량 | PRD-E006, UNIT-E003 | 강제 |
 | 11 | `OverConsumptionValidator` | `consumed_qty + 수량 > required_qty × (1 + prd.over_consumption_rate)` → `prd.over_consumption_policy` OFF/WARN/BLOCK | PRD-E006 | 설정(기본 WARN) |
 | 12 | (고객사 확장) | 체인 끝에 추가 | 고객사 코드 | – |
 
 - 경고(WARN)가 하나라도 있고 `confirmWarnings = false`면 **아무것도 저장하지 않고** 409 `{warnings[]}`를 반환한다. 확인 재요청 시 확인한 경고 코드 목록을 `material_consumption.confirmed_warnings`에 남긴다.
 - 수량 기본값: `min(남은 소요량, 투입 위치 LOT 잔량)`. 남은 소요량 = `wo_material.required_qty − consumed_qty`(0 이하면 LOT 잔량 기준이 아니라 오류 대신 경고 11번 적용).
-- 수량 입력 단위: BOM 라인 단위 또는 자재 기준 단위 → `UomService.toBase(qty, {itemId, lotId})`. 이중 단위 품목은 `UomService.checkCatchWeight`(UOM-E006 경고·차단은 UOM 설정).
+- 수량 입력 단위: BOM 라인 단위 또는 자재 기준 단위 → `UnitService.toBase(qty, {itemId, lotId})`. 이중 단위 품목은 `UnitService.checkCatchWeight`(UNIT-E006 경고·차단은 UNIT 설정).
 
 **처리**
 1. 잠금: `WoService.lockForProduction` → 공정 LOT → 자재 LOT(id 오름차순). 재고 잔량 잠금은 `InventoryService.post` 안에서.
-2. `InventoryService.post([{txn_type: CON, item_id, lot_id: 자재 LOT, location_id, stock_status: AVAILABLE, qty_delta: −qty, input_uom_id, input_qty, ref_doc_type: 'WIP_OP_RECORD', ref_doc_id: op_record_id, ref_line_id: consumption_id, client_request_id}])` → `inventory_txn_id`.
+2. `InventoryService.post([{txn_type: CON, item_id, lot_id: 자재 LOT, location_id, stock_status: AVAILABLE, qty_delta: −qty, input_unit_id, input_qty, ref_doc_type: 'WIP_OP_RECORD', ref_doc_id: op_record_id, ref_line_id: consumption_id, client_request_id}])` → `inventory_txn_id`.
 3. `LotService.closeIfEmpty(materialLotId, 'CONSUMED')` — 잔량 0이면 소진(INV.post가 이미 처리했으면 무시).
 4. `LotService.link(materialLotId, targetLotId, 'CONSUME', qty, ref{WIP_OP_RECORD, op_record_id})` → `genealogy_id`.
 5. `material_consumption` INSERT(method SCAN, `report_seq = NULL`).
@@ -325,7 +325,7 @@ stateDiagram-v2
 | 단계 | C |
 | 호출 | T-PRD-03 실적 입력, `POST /api/v1/prd/op-records/{id}/report`. 간이 모드(작업 시작 없이 첫 실적): `POST /api/v1/prd/op-records` with `mode = START_AND_REPORT` |
 | 권한 | `PRD_REPORT` |
-| 입력 | `op_record_id`, `good_qty {value, uom}`(공정 단위 권장), `defects[{defect_code_id, qty {value, uom}}]`, `complete`(true/false), `ended_at`(선택), `equipment_id`·`worker_ids`(변경 시. 설비를 바꾸면 PRD-F02 검증 7을 다시 하고 `area_id`·`work_center_id`를 다시 정한다), `good_qty2`(이중 단위 실측, 입고점), `confirmWarnings`, `client_request_id` |
+| 입력 | `op_record_id`, `good_qty {value, unit}`(공정 단위 권장), `defects[{defect_code_id, qty {value, unit}}]`, `complete`(true/false), `ended_at`(선택), `equipment_id`·`worker_ids`(변경 시. 설비를 바꾸면 PRD-F02 검증 7을 다시 하고 `area_id`·`work_center_id`를 다시 정한다), `good_qty2`(이중 단위 실측, 입고점), `confirmWarnings`, `client_request_id` |
 
 **검증 (순서대로)**
 
@@ -334,7 +334,7 @@ stateDiagram-v2
 | 1 | 공정 실적 존재, RUNNING (DONE·CANCELLED는 E015) | PRD-E001, PRD-E015 |
 | 2 | 지시 상태 검사 | PRD-E012, PRD-E018 |
 | 3 | 공정 LOT AVAILABLE | LOT-E009 |
-| 4 | 공정 단위 → 기준 단위 환산(LOT → 품목 → 공통 → 파생 순, SPEC-UOM) | UOM-E001, UOM-E003 |
+| 4 | 공정 단위 → 기준 단위 환산(LOT → 품목 → 공통 → 파생 순, SPEC-UNIT) | UNIT-E001, UNIT-E003 |
 | 5 | 양품 ≥ 0, 불량 각 > 0, 합계 > 0. `complete = true`면 합계 0 허용(잔량 없음 완료) | PLT-E010 |
 | 6 | 불량 코드 활성, 이 공정(또는 공통) 적용 | PRD-E011 |
 | 7 | 공정 누적: (`good_qty + defect_qty` + 이번 합계) ≤ `in_qty × (1 + over_production_rate)` | PRD-E006 |
@@ -353,8 +353,8 @@ function report(cmd):                                   # PRD-F04
     lot    = lock lot(opRec.lotId)                       # ② 잠금: 공정 LOT
     assert wo.status == IN_PROGRESS                      # PRD-E012 / E018
     assert lot.status == AVAILABLE                       # LOT-E009
-    good    = UomService.toBase(cmd.good, {item: lot.itemId, lot: lot.id})
-    defects = cmd.defects.map(d -> UomService.toBase(d.qty, ...))
+    good    = UnitService.toBase(cmd.good, {item: lot.itemId, lot: lot.id})
+    defects = cmd.defects.map(d -> UnitService.toBase(d.qty, ...))
     total   = good + sum(defects)
     assert opRec.good + opRec.defect + total <= opRec.inQty * (1 + wo.overRate)   # PRD-E006
     reportSeq = opRec.reportCount + 1
@@ -369,7 +369,7 @@ function report(cmd):                                   # PRD-F04
             insert defect_record(handling=RECORD_ONLY, report_seq)
 
     opRec.good += good; opRec.defect += sum(defects)    # ⑤ 누적
-    opRec.opGoodQty += cmd.good.value (op_uom 원본); opRec.reportCount = reportSeq
+    opRec.opGoodQty += cmd.good.value (op_unit 원본); opRec.reportCount = reportSeq
 
     if cmd.complete:                                     # ⑥ 완료 처리
         opRec.status = DONE; opRec.endedAt = cmd.endedAt ?: now()
@@ -404,7 +404,7 @@ function report(cmd):                                   # PRD-F04
 - 처리 방식은 생산 품목의 `item_site.defect_handling`(기본 RECORD_ONLY).
 - SPLIT_HOLD: `LotService.split`이 자식 LOT(번호 `{부모}-nn`, 같은 공정 위치, `op_state = QUEUED`, `status = ON_HOLD`)을 만들고 부모 `qty`를 줄인다. 자식 LOT은 QC 불합격 처리(QC-F04) 대상이 된다. 이벤트 `LotSplit`(LOT 발행).
 - RECORD_ONLY: `defect_record`만 남긴다. 부모 `lot.qty`는 완료 시 `qty = 양품 누적`으로 맞춰지면서 줄어든다.
-- 불량 수량은 공정 단위로 입력해도 기준 단위로 저장하고 원본(`input_qty`, `input_uom_id`)을 남긴다.
+- 불량 수량은 공정 단위로 입력해도 기준 단위로 저장하고 원본(`input_qty`, `input_unit_id`)을 남긴다.
 
 **완료 시 LOT 수량 규칙**
 - 완료 후 다음 공정의 투입 가능 수량 = 이 공정 양품 누적(`lot.qty = opRec.good_qty`). `LotService.moveToOperation(lotId, nextWoOpId, qty)`가 수량을 함께 맞춘다.
@@ -593,10 +593,10 @@ function report(cmd):                                   # PRD-F04
 | 메서드 | 경로 | 기능 ID | 요청 주요 필드 | 응답 주요 필드 |
 |---|---|---|---|---|
 | GET | `/api/v1/prd/scan/{barcode}` | – | (LOT 번호) | `lot{id, lotNo, stage, status, opState, qty}`, `currentOp`, `runningOpRecordId`, `wo{id, woNo, status}` |
-| POST | `/api/v1/prd/wip-lots` | PRD-F01 | `woId`, `qtyList[]{value,uom}`, `clientRequestId` | `lots[]{lotId, lotNo, qty}` |
+| POST | `/api/v1/prd/wip-lots` | PRD-F01 | `woId`, `qtyList[]{value,unit}`, `clientRequestId` | `lots[]{lotId, lotNo, qty}` |
 | POST | `/api/v1/prd/op-records` | PRD-F02 (`mode=START`) · PRD-F04 간이 (`mode=START_AND_REPORT`) | `mode`, `lotNo` 또는 `woId`+`woOpId`, `woOpId`, `equipmentId`, `workerIds[]`, `startedAt`, `report{goodQty, defects[], complete, endedAt}`, `confirmWarnings`, `clientRequestId` | `opRecordId`, `lot`, `op`, `inQty`, `materials[]`, (간이) 실적 결과 |
-| POST | `/api/v1/prd/op-records/{id}/consumptions` | PRD-F03 | `materialLotNo`, `qty{value,uom}`, `woMaterialId`, `fromLocationId`, `confirmWarnings`, `clientRequestId` | `consumptionId`, `qty`, `materialLotRemain`, `materials[]{remainQty}` / 409 `warnings[]` |
-| POST | `/api/v1/prd/op-records/{id}/report` | PRD-F04·F05 | `goodQty{value,uom}`, `defects[]{defectCodeId, qty}`, `complete`, `endedAt`, `equipmentId`, `workerIds[]`, `goodQty2`, `confirmWarnings`, `clientRequestId` | `opRecordId`, `status`, `goodQty`, `defectQty`, `defectLots[]`, `backflush[]`, `next{woOpId, opSeq}` 또는 `receipt{lotNo, locationId, stockStatus}`, `woProgress` |
+| POST | `/api/v1/prd/op-records/{id}/consumptions` | PRD-F03 | `materialLotNo`, `qty{value,unit}`, `woMaterialId`, `fromLocationId`, `confirmWarnings`, `clientRequestId` | `consumptionId`, `qty`, `materialLotRemain`, `materials[]{remainQty}` / 409 `warnings[]` |
+| POST | `/api/v1/prd/op-records/{id}/report` | PRD-F04·F05 | `goodQty{value,unit}`, `defects[]{defectCodeId, qty}`, `complete`, `endedAt`, `equipmentId`, `workerIds[]`, `goodQty2`, `confirmWarnings`, `clientRequestId` | `opRecordId`, `status`, `goodQty`, `defectQty`, `defectLots[]`, `backflush[]`, `next{woOpId, opSeq}` 또는 `receipt{lotNo, locationId, stockStatus}`, `woProgress` |
 | POST | `/api/v1/prd/op-records/{id}/cancel` | PRD-F06 | `reasonCode`, `memo`, `clientRequestId` | `status`, `reversedTxnIds[]`, `lot{lotNo, currentOp, qty}` |
 | POST | `/api/v1/prd/op-records/{id}/pause` · `/resume` | PRD-F07 | `at`, `reasonCode`, `clientRequestId` | `pausedAt`, `pauseMinutes` |
 | GET | `/api/v1/prd/op-records` | – | `woId`, `lotId`, `workCenterId`, `equipmentId`, `workerId`, `from`, `to`, `status`, `page`, `size` | `items[]` |
@@ -625,7 +625,7 @@ function report(cmd):                                   # PRD-F04
 | LOT | `LotService.reverseLinks(refDocType, refDocId)` / `revertSplit(childLotId, ref)` / `voidUnused(lotId, reason)` | F06, 확정 해제 정리 (**추가 요청**) |
 | INV | `InventoryService.post(txns[])` | F03, F04, F05, F06 |
 | INV | `InventoryQuery.available(itemId, siteId, locationId?, rule)` | F03(선입선출), F04(백플러시) |
-| UOM | `UomService.toBase` / `checkCatchWeight`, `RequirementCalculator.calc` | F03, F04 |
+| UNIT | `UnitService.toBase` / `checkCatchWeight`, `RequirementCalculator.calc` | F03, F04 |
 | PLT | `OutboxService.append`, `IdempotencyService.run`, `AuditService.record`, `ConfigService.get` | 전체 |
 
 ---
@@ -636,10 +636,10 @@ function report(cmd):                                   # PRD-F04
 
 | 이벤트 | 시점 | data 필드 |
 |---|---|---|
-| `WipOperationStarted` | PRD-F02 | `opRecordId`, `lotId`, `lotNo`, `woId`, `woNo`, `woOpId`, `opSeq`, `operationId`, `areaId`, `workCenterId`, `equipmentId`, `workerIds[]`, `startedAt`, `inQty`, `uom` |
-| `MaterialConsumed` | PRD-F03, F04 백플러시 | `consumptionId`, `opRecordId`, `woId`, `woNo`, `targetLotId`, `materialLotId`, `materialLotNo`, `itemId`, `qty`, `uom`, `method`, `inventoryTxnId` |
-| `WipOperationReported` | PRD-F04 (보고마다) | `opRecordId`, `reportSeq`, `lotId`, `lotNo`, `woId`, `woNo`, `woOpId`, `opSeq`, `operationId`, `areaId`, `workCenterId`, `equipmentId`, `workerIds[]`, `goodQty`, `defectQty`, `uom`, `opUom`, `opGoodQty`, `defects[]{code, qty, childLotNo}`, `completed`, `nextOpSeq`, `outputLotNo`, `qcRequired`, `startedAt`, `endedAt` |
-| `ProductionReceived` | PRD-F05 | `opRecordId`, `lotId`, `lotNo`, `itemId`, `qty`, `qty2`, `uom`, `locationId`, `stockStatus`, `woId`, `woNo`, `qcOnProduction`, `inventoryTxnId` |
+| `WipOperationStarted` | PRD-F02 | `opRecordId`, `lotId`, `lotNo`, `woId`, `woNo`, `woOpId`, `opSeq`, `operationId`, `areaId`, `workCenterId`, `equipmentId`, `workerIds[]`, `startedAt`, `inQty`, `unit` |
+| `MaterialConsumed` | PRD-F03, F04 백플러시 | `consumptionId`, `opRecordId`, `woId`, `woNo`, `targetLotId`, `materialLotId`, `materialLotNo`, `itemId`, `qty`, `unit`, `method`, `inventoryTxnId` |
+| `WipOperationReported` | PRD-F04 (보고마다) | `opRecordId`, `reportSeq`, `lotId`, `lotNo`, `woId`, `woNo`, `woOpId`, `opSeq`, `operationId`, `areaId`, `workCenterId`, `equipmentId`, `workerIds[]`, `goodQty`, `defectQty`, `unit`, `opUnit`, `opGoodQty`, `defects[]{code, qty, childLotNo}`, `completed`, `nextOpSeq`, `outputLotNo`, `qcRequired`, `startedAt`, `endedAt` |
+| `ProductionReceived` | PRD-F05 | `opRecordId`, `lotId`, `lotNo`, `itemId`, `qty`, `qty2`, `unit`, `locationId`, `stockStatus`, `woId`, `woNo`, `qcOnProduction`, `inventoryTxnId` |
 | `ProductionReportReversed` | PRD-F06 | `opRecordId`, `lotId`, `lotNo`, `woId`, `woNo`, `opSeq`, `goodQty`, `defectQty`, `wasReceived`, `reversedTxnIds[]`, `reversedConsumptionIds[]`, `reasonCode` |
 
 수량은 문자열(기준 단위). `qcRequired = true`는 공정 `qc_required`이고 이번 보고가 완료일 때만이다(부분 실적마다 의뢰하지 않음).
@@ -680,7 +680,7 @@ function report(cmd):                                   # PRD-F04
 | PRD-E020 | `prd.error.invalid_worker` | 작업자 누락 또는 사용할 수 없는 작업자 |
 | PRD-E021 | `prd.error.pause_state` | 일시정지 상태가 맞지 않음(이미 정지·정지 아님) |
 
-LOT 수준 오류는 LOT 파트 코드를 그대로 돌려준다: LOT-E001 없음, LOT-E002 가용 아님, LOT-E005 유효기간 경과, LOT-E009 보류, LOT-E010 분할 불가. 단위 오류는 UOM-E001~E006, 재고 반영 실패는 INV 코드(백플러시 부족은 PRD-E013으로 감싸서 반환).
+LOT 수준 오류는 LOT 파트 코드를 그대로 돌려준다: LOT-E001 없음, LOT-E002 가용 아님, LOT-E005 유효기간 경과, LOT-E009 보류, LOT-E010 분할 불가. 단위 오류는 UNIT-E001~E006, 재고 반영 실패는 INV 코드(백플러시 부족은 PRD-E013으로 감싸서 반환).
 
 ---
 
@@ -688,9 +688,9 @@ LOT 수준 오류는 LOT 파트 코드를 그대로 돌려준다: LOT-E001 없�
 
 ```sql
 -- =====================================================================
--- PRD 생산실적 (실행 순서: PLT → MD → UOM → LOT → INV → WO → PRD)
+-- PRD 생산실적 (실행 순서: PLT → MD → UNIT → LOT → INV → WO → PRD)
 -- 앞 파트 테이블 FK 허용: lot, lot_genealogy, inventory_txn, work_order, wo_operation,
---   wo_material, equipment, location, uom, item, defect_code, shift
+--   wo_material, equipment, location, unit, item, defect_code, shift
 -- =====================================================================
 
 -- ===== 공정 실적 (공정 LOT의 공정별 작업 기록) =====
@@ -714,7 +714,7 @@ CREATE TABLE wip_op_record (
     in_qty               decimal(18,6) NOT NULL,                       -- 시작 시 투입 가능 수량 (기준 단위)
     good_qty             decimal(18,6) NOT NULL DEFAULT 0,
     defect_qty           decimal(18,6) NOT NULL DEFAULT 0,
-    op_uom_id            uuid,             -- 공정 입력 단위
+    op_unit_id            uuid,             -- 공정 입력 단위
     op_good_qty          decimal(18,6),                                      -- 공정 단위 양품 입력 원본 누적
     good_qty2            decimal(18,6),                                      -- 이중 단위 실측 (입고점)
     report_count         int NOT NULL DEFAULT 0,             -- 보고 회차 (부분 실적)
@@ -748,7 +748,7 @@ CREATE TABLE wip_op_record (
     CONSTRAINT fk_wip_op_record_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_wip_op_record_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
     CONSTRAINT fk_wip_op_record_shift_id FOREIGN KEY (shift_id) REFERENCES shift(id),
-    CONSTRAINT fk_wip_op_record_op_uom_id FOREIGN KEY (op_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_wip_op_record_op_unit_id FOREIGN KEY (op_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_wip_op_record_output_lot_id FOREIGN KEY (output_lot_id) REFERENCES lot(id),
     CONSTRAINT fk_wip_op_record_receipt_txn_id FOREIGN KEY (receipt_txn_id) REFERENCES inventory_txn(id),
     CONSTRAINT fk_wip_op_record_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
@@ -775,8 +775,8 @@ CREATE TABLE material_consumption (
     material_lot_id     uuid NOT NULL,        -- 투입된 자재 LOT
     item_id             uuid NOT NULL,
     qty                 decimal(18,6) NOT NULL,                           -- 자재 기준 단위
-    base_uom_id         uuid NOT NULL,
-    input_uom_id        uuid,
+    base_unit_id         uuid NOT NULL,
+    input_unit_id        uuid,
     input_qty           decimal(18,6),
     from_location_id    uuid,
     method              varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -803,8 +803,8 @@ CREATE TABLE material_consumption (
     CONSTRAINT fk_material_consumption_target_lot_id FOREIGN KEY (target_lot_id) REFERENCES lot(id),
     CONSTRAINT fk_material_consumption_material_lot_id FOREIGN KEY (material_lot_id) REFERENCES lot(id),
     CONSTRAINT fk_material_consumption_item_id FOREIGN KEY (item_id) REFERENCES item(id),
-    CONSTRAINT fk_material_consumption_base_uom_id FOREIGN KEY (base_uom_id) REFERENCES uom(id),
-    CONSTRAINT fk_material_consumption_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_material_consumption_base_unit_id FOREIGN KEY (base_unit_id) REFERENCES unit(id),
+    CONSTRAINT fk_material_consumption_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_material_consumption_from_location_id FOREIGN KEY (from_location_id) REFERENCES location(id),
     CONSTRAINT fk_material_consumption_inventory_txn_id FOREIGN KEY (inventory_txn_id) REFERENCES inventory_txn(id),
     CONSTRAINT fk_material_consumption_genealogy_id FOREIGN KEY (genealogy_id) REFERENCES lot_genealogy(id),
@@ -826,7 +826,7 @@ CREATE TABLE defect_record (
     lot_id            uuid NOT NULL,        -- 불량이 난 공정 LOT
     defect_code_id    uuid NOT NULL,
     qty               decimal(18,6) NOT NULL,                           -- 기준 단위
-    input_uom_id      uuid,
+    input_unit_id      uuid,
     input_qty         decimal(18,6),
     handling          varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     child_lot_id      uuid,                 -- SPLIT_HOLD 시 분할된 불량 LOT
@@ -846,7 +846,7 @@ CREATE TABLE defect_record (
     CONSTRAINT fk_defect_record_wo_op_id FOREIGN KEY (wo_op_id) REFERENCES wo_operation(id),
     CONSTRAINT fk_defect_record_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_defect_record_defect_code_id FOREIGN KEY (defect_code_id) REFERENCES defect_code(id),
-    CONSTRAINT fk_defect_record_input_uom_id FOREIGN KEY (input_uom_id) REFERENCES uom(id),
+    CONSTRAINT fk_defect_record_input_unit_id FOREIGN KEY (input_unit_id) REFERENCES unit(id),
     CONSTRAINT fk_defect_record_child_lot_id FOREIGN KEY (child_lot_id) REFERENCES lot(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_defect_record_op ON defect_record (op_record_id);
@@ -933,3 +933,4 @@ CREATE INDEX ix_defect_record_child ON defect_record (child_lot_id);
 | v1.0 | 2026-12-03 | 통합본 작성. SPEC-LOT-001 v0.1의 공정 LOT 실행(LOT-F08~F13), 처리 의사코드, DDL(wip_op_record, material_consumption, defect_record), 테스트를 PRD 파트(PRD-F01~F07)로 옮김. 오류 코드 LOT-E0xx → PRD-E0xx 재배정, 작업자 기록 `worker_ids` 결정, 일시정지 시각 기록 추가 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
 | v1.2 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영. 설비 기준 작업 시작 시 공정·AREA·라인·설비 확정, wip_op_record.area_id·work_center_id 추가, prd.require_equipment 기본 true |
+| v1.3 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

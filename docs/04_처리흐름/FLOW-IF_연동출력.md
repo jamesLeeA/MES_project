@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-IF |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-IF 연동·출력 운영명세서](../05_파트명세/SPEC-IF_연동출력.md) |
@@ -34,7 +34,7 @@
 - **트리거**: W-IF-01에서 [검증만]/[업로드], `POST /api/v1/if/excel-imports`(multipart). 실패 행 재처리는 `POST /api/v1/if/jobs/{id}/retry`.
 - **참여자**:
   - 화면: W-IF-01, W-IF-02
-  - 서비스: `ImportParser`, `MdImportService.importRows`, `UomImportService.importRows`, `WoService.create`, `AuditService.record`, `IdempotencyService.run`
+  - 서비스: `ImportParser`, `MdImportService.importRows`, `UnitImportService.importRows`, `WoService.create`, `AuditService.record`, `IdempotencyService.run`
   - 테이블: `interface_job`, `interface_job_error`(IF 쓰기), 대상 파트 테이블(소유 파트 서비스가 씀)
 
 ### 흐름도
@@ -74,7 +74,7 @@ flowchart TD
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
 | 1 | 파일 형식(.xlsx, .csv UTF-8)과 크기(`if.max_file_mb`, 기본 20) 확인 | `ImportParser` | IF-E001, IF-E002 |
-| 2 | `target` 지원 여부 확인 (MD_ITEM 등 MD 13종, UOM_ITEM_UOM, WO_WORK_ORDER; INV_RECEIPT·INV_SHIP_ORDER는 2차) | 대상 레지스트리 | IF-E006 |
+| 2 | `target` 지원 여부 확인 (MD_ITEM 등 MD 13종, UNIT_ITEM_UNIT, WO_WORK_ORDER; INV_RECEIPT·INV_SHIP_ORDER는 2차) | 대상 레지스트리 | IF-E006 |
 | 3 | 양식 확인: 첫 시트(또는 시트 이름)가 `target` 양식과 같음, 1행 머리글이 양식 컬럼과 일치 | `ImportTemplateProvider` | IF-E003 |
 | 4 | 최대 행 수 `if.max_rows`(기본 5,000) 확인 | – | IF-E004 |
 | 5 | 중복 업로드 확인: 같은 파일 해시·`target`·`mode`가 `if.duplicate_window_min`(기본 10분) 안에 성공했으면 경고. `confirmWarnings = true`면 통과 | `interface_job` (`ix_if_job_hash`) | IF-E007 |
@@ -82,7 +82,7 @@ flowchart TD
 | 7 | 행 수 > `if.async_threshold`(기본 500)이면 QUEUED로 응답하고 작업 큐가 처리. 화면은 `GET /excel-imports/{id}`로 진행률 조회. 이하이면 동기 처리 | 작업 큐 | – |
 | 8 | 상태 RUNNING. 각 행을 `Map<컬럼, 문자열>`로 해석, 빈 행 건너뜀. 참조는 **코드**로 받음(`item_code` 등) | `ImportParser` | – |
 | 9 | **dryRun 단계**: `importRows(..., dryRun = true)`로 전체 행 검증만. 오류가 있고 `commitUnit = ALL`이면 중단(FAILED). 요청 `dryRun = true`면 여기서 종료 | `MdImportService` 등 | 행 오류 기록, IF-E010 (원 오류 코드는 행 오류에 보존) |
-| 10 | **저장 단계**: 소유 파트 서비스를 **요청자 권한으로** 호출. `commitUnit = ROW`(기본)이면 행마다(문서 단위 대상은 묶음마다) 커밋, `ALL`이면 하나의 트랜잭션 | `MdImportService.importRows`, `UomImportService.importRows`, `WoService.create` | 행 단위 실패는 기록 후 계속(ROW), 전체 롤백(ALL) |
+| 10 | **저장 단계**: 소유 파트 서비스를 **요청자 권한으로** 호출. `commitUnit = ROW`(기본)이면 행마다(문서 단위 대상은 묶음마다) 커밋, `ALL`이면 하나의 트랜잭션 | `MdImportService.importRows`, `UnitImportService.importRows`, `WoService.create` | 행 단위 실패는 기록 후 계속(ROW), 전체 롤백(ALL) |
 | 11 | 경고(WARN): 소유 파트가 돌려준 경고는 `confirmWarnings = true`면 통과, 아니면 오류로 기록 | 소유 파트 서비스 | 오류 행으로 기록 |
 | 12 | 행 오류를 `interface_job_error`에 저장 (행 번호, 시트, 컬럼, 오류 코드, 번역 메시지, 원본 행) | `interface_job_error` | – |
 | 13 | 결과 계산 → `status` 확정: `failed = 0` SUCCESS / `success > 0`이고 `failed > 0`(ROW 모드) PARTIAL / 그 외 FAILED. 개수 갱신, `finished_at` | `interface_job` | – |
@@ -306,7 +306,7 @@ flowchart TD
 | 1 | `if.erp_outbound_enabled`가 false이면 `SKIPPED`로 기록하고 끝 | `ConfigService.get` / `erp_outbound` | – |
 | 2 | 대상별 설정 `if.erp_send.{target}`이 false이면 건너뜀. 실적은 `if.erp_report_level`(EACH_REPORT / COMPLETED)에 따라 보고마다 또는 공정 완료 때만 | `ConfigService.get` | – |
 | 3 | 어댑터 선택(`if.erp_adapter`) | `ErpAdapter.supports(target)` | IF-E026 (구독 재시도) |
-| 4 | `ErpAdapter.buildOutbound(eventType, eventData)`로 ERP 메시지 구성. ERP 단위로 환산이 필요하면 이벤트의 원본 입력 단위(`inputUom`)를 사용 | `ErpAdapter` | 구독 재시도 (PLT 발행기 규칙) |
+| 4 | `ErpAdapter.buildOutbound(eventType, eventData)`로 ERP 메시지 구성. ERP 단위로 환산이 필요하면 이벤트의 원본 입력 단위(`inputUnit`)를 사용 | `ErpAdapter` | 구독 재시도 (PLT 발행기 규칙) |
 | 5 | `messageKey = {tenant}-{eventId}-{n}`로 `erp_outbound` INSERT (PENDING, `aggregate_id`, `occurred_at`, `adapter`, `payload`). 같은 `event_id`+`target`이 있으면 건너뜀 | `erp_outbound` (`uq_erp_outbound_event`, `uq_erp_outbound_key`) | 중복은 건너뜀 (BR-IF-07) |
 
 전송 (별도 전송 작업, 업무 트랜잭션 밖)
@@ -591,3 +591,4 @@ flowchart TD
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
+| v1.1 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

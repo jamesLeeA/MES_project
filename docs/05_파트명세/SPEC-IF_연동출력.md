@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-IF |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-IF 연동·출력 처리흐름](../04_처리흐름/FLOW-IF_연동출력.md) |
@@ -164,7 +164,7 @@ REQUESTED → PRINTED / FAILED / CANCELLED (LOT 라벨의 `lot_label_print.statu
 | target | 호출 서비스 | 1차 |
 |---|---|---|
 | MD_ITEM · MD_ITEM_SITE · MD_BOM · MD_ROUTING · MD_PARTNER · MD_WAREHOUSE · MD_LOCATION · MD_WORK_CENTER · MD_EQUIPMENT · MD_WORKER · MD_SHIFT · MD_DEFECT_CODE · MD_INSPECTION_SPEC | `MdImportService.importRows(entity, rows, mode, dryRun)` | C |
-| UOM_ITEM_UOM | UOM-F02 서비스(일괄 등록 인터페이스를 UOM 명세에 추가한 뒤) | S |
+| UNIT_ITEM_UNIT | UNIT-F02 서비스(일괄 등록 인터페이스를 UNIT 명세에 추가한 뒤) | S |
 | WO_WORK_ORDER | `WoService.create` (행 그룹: 작업지시 헤더 1행) | C |
 | INV_RECEIPT | `InventoryReceiptService.create`(입고 초안 생성만, 확정은 화면) | S |
 | INV_SHIP_ORDER | `ShipOrderService.create` | S |
@@ -257,7 +257,7 @@ REQUESTED → PRINTED / FAILED / CANCELLED (LOT 라벨의 `lot_label_print.statu
 **구독 처리 (이벤트 1건 → 송신 레코드)**
 1. 설정 `if.erp_outbound_enabled`가 false이면 `SKIPPED`로 기록하고 끝.
 2. 대상별 설정 `if.erp_send.{target}`이 false이면 건너뜀.
-3. `ErpAdapter.buildOutbound(eventType, eventData)`로 ERP 메시지를 만든다. 수량·단위는 **ERP 단위로 환산**해야 하면 원본 입력 단위(`inputUom`)를 쓴다(INV·PRD가 이벤트에 보관).
+3. `ErpAdapter.buildOutbound(eventType, eventData)`로 ERP 메시지를 만든다. 수량·단위는 **ERP 단위로 환산**해야 하면 원본 입력 단위(`inputUnit`)를 쓴다(INV·PRD가 이벤트에 보관).
 4. `messageKey = {tenant}-{eventId}-{n}`로 `erp_outbound` INSERT(PENDING). 같은 `event_id`+`target`이 이미 있으면 건너뜀(구독 중복 전달).
 5. 전송은 **별도 전송 작업**(`ErpOutboundSender`, 주기 `if.erp_send_interval_sec`)이 PENDING을 오래된 순(같은 `aggregate`는 발생 순서)으로 읽어 `ErpAdapter.send`로 보낸다.
 6. 성공(ERP 응답 확인) → `SENT`. 실패 → `attempts + 1`, 지수 백오프로 `next_attempt_at`. `if.erp_max_attempts`(기본 10) 초과 → `FAILED` + `InterfaceJobFailed` 이벤트(운영 알림).
@@ -306,7 +306,7 @@ REQUESTED → PRINTED / FAILED / CANCELLED (LOT 라벨의 `lot_label_print.statu
 |---|---|
 | `{lot_no}` `{barcode}` | LOT 번호. 바코드 값 |
 | `{item_code}` `{item_name}` `{item_spec}` | 품목(요청 언어) |
-| `{qty}` `{uom}` `{qty2}` `{uom2}` | 수량·단위(이중 단위) |
+| `{qty}` `{unit}` `{qty2}` `{unit2}` | 수량·단위(이중 단위) |
 | `{mfg_date}` `{expiry_date}` | 제조일·유효기간(공장 날짜 형식) |
 | `{supplier_lot_no}` `{supplier_name}` | 공급사 정보 |
 | `{wo_no}` `{op_list}` | 작업지시 번호, 공정 목록(런카드) |
@@ -794,3 +794,4 @@ CREATE INDEX ix_print_job_status ON print_job (tenant_id, status);
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. 엑셀 공통, ERP 수신·송신, 라벨·문서 출력, 외부 API 키 정의. 추가 테이블 `erp_outbound`, `erp_inbound_message`, `print_job` |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
+| v1.2 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |

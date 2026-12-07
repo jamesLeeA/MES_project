@@ -124,7 +124,7 @@ section("04", "기능 모듈과 개발 분기", "고객사별 켜기·끄기 단
     ["개발 단위", "그룹(2단계) 하나 = 기능 개발 묶음 하나. 예: MES-07 생산실적 관리"],
     ["브랜치", "feature/{그룹 ID 소문자}-{영문 키워드}. 예: feature/mes-07-production-result"],
     ["추적 경로", "메뉴 ID → 화면 ID(05 §10) → API(§11) → 테이블(§14)"],
-    ["소스 패키지", "메뉴의 파트: plt · md · uom · inv · lot · wo · prd · qc · integration · (신규) sas"],
+    ["소스 패키지", "메뉴의 파트: plt · md · unit · inv · lot · wo · prd · qc · integration · (신규) sas"],
     ["메뉴 ID", "한번 정하면 변경하지 않음. 없앨 때는 '폐기' 표시"],
     ["개발 순서", "SYS-01~03 → SYS-04 → 기준정보(MES-01~03) → 작업지시(MES-06) → 재고·LOT(MES-10·09) → 실적(MES-07) → 품질(MES-08) → SAS"],
   ], 0.5, TOP, [2.2, 10.13], { size: 12, hsize: 12.5, rowH: 0.62, boldFirst: true, name: "branch" });

@@ -1679,11 +1679,11 @@
    "name": "자재 단위·환산",
    "en": "Material Units",
    "ch": "W",
-   "part": "UOM",
+   "part": "UNIT",
    "fn": [
-    "UOM-F02"
+    "UNIT-F02"
    ],
-   "screen": "W-UOM-02",
+   "screen": "W-UNIT-02",
    "stage": 1,
    "module": "MES_MD",
    "roles": [
@@ -1773,11 +1773,11 @@
    "name": "제품 포장·출하 단위",
    "en": "Packaging Units",
    "ch": "W",
-   "part": "UOM",
+   "part": "UNIT",
    "fn": [
-    "UOM-F02"
+    "UNIT-F02"
    ],
-   "screen": "W-UOM-02",
+   "screen": "W-UNIT-02",
    "stage": 1,
    "module": "MES_MD",
    "roles": [
@@ -1890,11 +1890,11 @@
    "name": "소요량 계산 시뮬레이션",
    "en": "Requirement Simulation",
    "ch": "W",
-   "part": "UOM",
+   "part": "UNIT",
    "fn": [
-    "UOM-F06"
+    "UNIT-F06"
    ],
-   "screen": "W-UOM-05",
+   "screen": "W-UNIT-05",
    "stage": 2,
    "module": "MES_MD",
    "roles": [
@@ -3720,11 +3720,11 @@
    "name": "단위 마스터",
    "en": "Units",
    "ch": "W",
-   "part": "UOM",
+   "part": "UNIT",
    "fn": [
-    "UOM-F01"
+    "UNIT-F01"
    ],
-   "screen": "W-UOM-01",
+   "screen": "W-UNIT-01",
    "stage": 1,
    "module": "MES_MD",
    "roles": [
@@ -3742,11 +3742,11 @@
    "name": "LOT 실측 환산",
    "en": "LOT Measures",
    "ch": "W",
-   "part": "UOM",
+   "part": "UNIT",
    "fn": [
-    "UOM-F03"
+    "UNIT-F03"
    ],
-   "screen": "W-UOM-03",
+   "screen": "W-UNIT-03",
    "stage": 1,
    "module": "MES_MD",
    "roles": [
@@ -3764,11 +3764,11 @@
    "name": "환산 계산기",
    "en": "Conversion Calculator",
    "ch": "W",
-   "part": "UOM",
+   "part": "UNIT",
    "fn": [
-    "UOM-F04"
+    "UNIT-F04"
    ],
-   "screen": "W-UOM-04",
+   "screen": "W-UNIT-04",
    "stage": 1,
    "module": "MES_MD",
    "roles": [
@@ -3891,10 +3891,10 @@
   "W-QC-05": "불량 집계",
   "T-QC-01": "검사 결과 입력(태블릿)",
   "T-QC-02": "LOT 스캔 검사 의뢰",
-  "W-UOM-01": "단위 마스터",
-  "W-UOM-02": "품목 단위·환산",
-  "W-UOM-03": "LOT 실측 환산",
-  "W-UOM-04": "환산 계산기",
+  "W-UNIT-01": "단위 마스터",
+  "W-UNIT-02": "품목 단위·환산",
+  "W-UNIT-03": "LOT 실측 환산",
+  "W-UNIT-04": "환산 계산기",
   "W-WO-01": "작업지시 관리",
   "W-WO-02": "작업지시 상세",
   "W-WO-03": "작업지시 엑셀 업로드",
