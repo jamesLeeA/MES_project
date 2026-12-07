@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-MD |
-| 버전 | v1.3 |
+| 버전 | v1.3.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 흐름 | [FLOW-MD 기준정보 처리흐름](../04_처리흐름/FLOW-MD_기준정보.md) |
@@ -407,17 +407,19 @@ stateDiagram-v2
 새 라인(상위 `:parent` → 하위 `:child`)을 추가할 때, 하위 품목에서 아래로 전개하다 상위 품목이 나오면 순환이다. OBSOLETE를 뺀 **모든 리비전**(DRAFT 포함)을 대상으로 보수적으로 검사한다.
 
 ```sql
+-- MariaDB 10.11. :child, :parent는 애플리케이션 바인딩 값. 저장소 기반 클래스가 tenant_id 조건을 덧붙인다.
+-- path는 쉼표로 이어 붙인 품목 id 문자열이다 (깊이 20 × 37자 = 740자 이내라 CHAR(800)이면 충분).
 WITH RECURSIVE down(item_id, depth, path) AS (
-    SELECT :'child'::uuid, 0, ARRAY[:'child'::uuid]
+    SELECT :child, 0, CAST(:child AS CHAR(800))
   UNION ALL
-    SELECT bl.child_item_id, d.depth + 1, d.path || bl.child_item_id
+    SELECT bl.child_item_id, d.depth + 1, CONCAT(d.path, ',', bl.child_item_id)
     FROM down d
     JOIN bom_header bh ON bh.item_id = d.item_id AND bh.status <> 'OBSOLETE'
     JOIN bom_line   bl ON bl.bom_id = bh.id
-    WHERE bl.child_item_id <> ALL (d.path)
+    WHERE FIND_IN_SET(bl.child_item_id, d.path) = 0
       AND d.depth < 20                         -- md.bom_max_depth
 )
-SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있으면 MD-E026
+SELECT path FROM down WHERE item_id = :parent LIMIT 1;   -- 행이 있으면 MD-E026
 ```
 
 ### MD-F04 공정
@@ -1510,3 +1512,4 @@ CREATE TABLE inspection_spec_item (
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
 | v1.2 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07). routing_operation.area_id 추가·work_center_id NULL 허용, LINE은 AREA 소속 필수(ck_work_center_level), 검증·BR-MD-12·오류 문구 갱신 |
 | v1.3 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |
+| v1.3.1 | 2026-12-07 | §6.1 BOM 순환 검사 쿼리에 남아 있던 PostgreSQL 문법(::uuid, ARRAY, ||, <> ALL)을 MariaDB 문법(CAST, CONCAT, FIND_IN_SET)으로 정정. MariaDB 10.11에서 순환·비순환 사례로 실행 검증 |
