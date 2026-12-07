@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-WO |
-| 버전 | v1.3 |
+| 버전 | v1.4 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-WO 작업지시 처리흐름](../04_처리흐름/FLOW-WO_작업지시.md) |
@@ -29,7 +29,7 @@
 |---|---|---|---|
 | WO-F01 | 작업지시 생성 (수동·엑셀·ERP·재작업) | C | 엑셀은 IF-F01, ERP는 IF-F03이 호출 |
 | WO-F02 | 작업지시 수정·취소 | C | 상태별 수정 가능 항목 제한 |
-| WO-F03 | 작업지시 확정 (스냅샷·소요량·재고 부족 경고) · 확정 해제 | C | 결품 사전 표시 화면은 S |
+| WO-F03 | 작업지시 확정 (스냅샷·소요량·재고 부족 경고) · 확정 해제 | C | 부족 반제품은 "작업지시 만들기"로 바로 이동(편의, §8 WO-F03 끝). 결품 사전 표시 화면은 S |
 | WO-F04 | 배정 (라인·설비·작업자) | C | 끌어서 순서 조정은 S |
 | WO-F05 | 자재 요청 생성·취소, 불출 반영 | C | 불출 반영은 `StockMoved` 구독 |
 | WO-F06 | 보류·재개 | C | |
@@ -38,6 +38,7 @@
 | WO-F09 | 현장 작업 목록 | C | 현장 단말 T-WO-01 |
 | (확장) | 생산계획 → 작업지시 전환 | S | 계획 모듈이 WO-F01 호출 |
 | (확장) | 작업 순서 끌어서 조정, 결품 사전 경고 화면 | S | `priority`, 소요량 조회 API 재사용 |
+| (확장) | 부족 반제품 작업지시 자동 생성·상하위 지시 연결(다단계 전개) | 범위 밖 | MRP 영역(OI-WO-08) |
 | (확장) | 대체 자재 | S | `wo_material.ext`, PRD 검증 체인 |
 | (확장) | 자동 스케줄링(APS) | A | `plan_start_date`·`equipment_id` 갱신 API 재사용 |
 
@@ -362,6 +363,19 @@ stateDiagram-v2
 
 > 스냅샷 시점: 이전 업무흐름도(v0.1)는 "지시 생성 시점 BOM 복사"로 그렸으나, v1.0은 **확정 시점 복사**로 정한다. PLANNED 동안은 기준정보 최신 버전을 따라가고, 확정 순간 고정한다. 생성 시 버전을 지정하면 그 버전을 쓴다.
 
+**부족 반제품에서 작업지시 만들기 (편의 기능)**
+
+확정 경고나 소요량 미리보기에서 부족한 자재가 직접 만드는 반제품(SF)이면, 그 자재의 작업지시를 바로 만들러 갈 수 있게 한다. 서버가 지시를 대신 만들지 않는다. 품목과 수량을 채워 주는 화면 기능이다(D-PLN-06).
+
+| No | 내용 |
+|---|---|
+| 1 | `requirement-preview`의 자재마다 `itemClass`, `canMake`, `suggestedPlanQty`를 돌려준다. |
+| 2 | `canMake = true` 조건: 자재 품목 분류가 SF, 이 사이트에 `item_site`가 있고, 기준일에 `MdQuery.effectiveBom`·`MdQuery.effectiveRouting`이 모두 있다. 하나라도 없으면 false(구매 품목이거나 BOM·라우팅 미준비). |
+| 3 | `suggestedPlanQty` = `shortage`(자재 기준 단위). `shortage <= 0`이면 없음. |
+| 4 | 화면은 `canMake` 자재에 [작업지시 만들기]를 보여 주고, 누르면 W-WO-01 신규 등록을 품목 = 자재, 계획 수량 = `suggestedPlanQty`로 채워 연다. 일정·우선순위 등은 사용자가 정한다. |
+| 5 | 저장은 일반 WO-F01(`POST /api/v1/wo/work-orders`)이다. 참고용으로 `ext.requestedForWoId`(부족을 발견한 지시 ID)를 넣을 수 있다. 외래키·자동 전파는 없다(BR-WO-19). |
+| 6 | 상위 지시를 확정하는 것과 하위 지시를 만드는 것은 별개 작업이다. 상위 지시가 확정되었는지는 하위 지시에 영향을 주지 않는다. |
+
 ### WO-F04 배정 (라인·설비·작업자)
 
 | 구분 | 내용 |
@@ -539,6 +553,7 @@ stateDiagram-v2
 | BR-WO-16 | 재고 부족은 기본 경고, 설정으로 확정 차단 | 설정 |
 | BR-WO-17 | 자재 요청 누적이 소요량을 넘으면 경고한다 | 경고 |
 | BR-WO-18 | 공정 수행 범위는 AREA(필수) → 라인 → 설비 순으로 좁아진다. 배정은 범위를 좁히는 방향으로만 하고, 현장 작업 시작은 이 범위 안에서만 할 수 있다 | 코어 강제 (PRD가 검사) |
+| BR-WO-19 | 부족 자재에서 만드는 작업지시는 일반 작업지시(WO-F01)이며 상위 지시와 연결하는 컬럼·자동 전파(취소·수량 변경)가 없다. 참고용으로 `ext.requestedForWoId`만 남길 수 있다 | 화면·WO-F01 |
 
 ---
 
@@ -584,7 +599,7 @@ stateDiagram-v2
 | 화면 ID | 이름 | 사용자 | 주요 항목·동작 |
 |---|---|---|---|
 | W-WO-01 | 작업지시 관리 | 생산관리 | 목록(상태·라인·기간·품목·출처 필터), 신규 등록, 일괄 확정·마감, 엑셀 업로드·다운로드(IF-F01·F02), 상태 색 표시 |
-| W-WO-02 | 작업지시 상세 | 생산관리, 반장 | 헤더 편집(상태별 잠금), 공정 스냅샷·진척, 자재 소요량·요청·불출·투입, 상태 이력, 동작 버튼(확정·해제·보류·재개·완료·완료 취소·마감·취소·출력), 소요량 미리보기(PLANNED) |
+| W-WO-02 | 작업지시 상세 | 생산관리, 반장 | 헤더 편집(상태별 잠금), 공정 스냅샷·진척, 자재 소요량·요청·불출·투입, 상태 이력, 동작 버튼(확정·해제·보류·재개·완료·완료 취소·마감·취소·출력), 소요량 미리보기(PLANNED), 부족 반제품 [작업지시 만들기](품목·수량 채워 W-WO-01 신규 등록으로 이동) |
 | W-WO-03 | 작업지시 엑셀 업로드 | 생산관리 | IF-F01 공통 업로드 화면의 WORK_ORDER 템플릿. 행별 검증 결과, 성공 행만 생성 |
 | W-WO-04 | 자재 요청 | 생산관리, 반장, 창고 | 지시 선택 → 남은 소요량 기본 채움 → 요청 생성, 요청 목록·이행률·취소 |
 | W-WO-05 | 작업 배정 보드 | 생산관리 | 라인별·날짜별 지시 목록, 라인·설비·작업자 배정, 우선순위 변경(끌어서 정렬은 S) |
@@ -602,7 +617,7 @@ stateDiagram-v2
 | GET | `/api/v1/wo/work-orders/{id}` | – | – | 헤더, `operations[]`, `materials[]`, `version` |
 | PATCH | `/api/v1/wo/work-orders/{id}` | WO-F02 | 변경 필드, `version`, `reason` | 갱신된 지시 |
 | POST | `/api/v1/wo/work-orders/{id}/cancel` | WO-F02 | `reasonCode`, `memo`, `clientRequestId` | `status` |
-| GET | `/api/v1/wo/work-orders/{id}/requirement-preview` | WO-F03 | `asOfDate`(선택) | `bom`, `routing`, `materials[]{item, requiredQty, available, shortage}` |
+| GET | `/api/v1/wo/work-orders/{id}/requirement-preview` | WO-F03 | `asOfDate`(선택) | `bom`, `routing`, `materials[]{item, itemClass, requiredQty, available, shortage, canMake, suggestedPlanQty}` |
 | POST | `/api/v1/wo/work-orders/{id}/release` | WO-F03 | `confirmWarnings`, `clientRequestId` | 지시, `operations[]`, `materials[]`, `warnings[]` |
 | POST | `/api/v1/wo/work-orders/release-batch` | WO-F03 | `ids[]`, `confirmWarnings`, `clientRequestId` | `results[]{id, status, code, warnings}` (건별 독립 트랜잭션) |
 | POST | `/api/v1/wo/work-orders/{id}/unrelease` | WO-F03 | `reasonCode`, `memo`, `clientRequestId` | `status` |
@@ -1009,6 +1024,9 @@ CREATE INDEX ix_material_request_line_wm ON material_request_line (wo_material_i
 | TS-WO-32 | 허용 설비 E1·E2가 있는 공정 확정 | `wo_op_equipment` 2행, `equipment_id` NULL. E1·E2의 예정작업에만 표시 |
 | TS-WO-33 | 허용 설비 E1·E2 공정에 E3 배정 | WO-E009 |
 | TS-WO-34 | AREA 공정에 라인 L1 배정 | `work_center_id = L1`. L1 소속 설비의 예정작업에만 표시, 다른 라인 설비에는 표시 안 됨 |
+| TS-WO-35 | 나사 지시 확정 미리보기, 용해액(SF) 부족, 이 사이트에 용해액 승인 BOM·라우팅 있음 | 용해액 `canMake = true`, `suggestedPlanQty = shortage`(자재 기준 단위) |
+| TS-WO-36 | 부족 자재가 구매 품목(RM)이거나 SF인데 승인 라우팅 없음 | `canMake = false`, `suggestedPlanQty`는 부족 수량만 표시, 만들기 버튼 없음 |
+| TS-WO-37 | 부족 반제품에서 만든 지시 저장(`ext.requestedForWoId` 포함) 후 상위 지시 취소 | 하위 지시는 영향 없음(자동 전파 없음, BR-WO-19) |
 
 ---
 
@@ -1023,6 +1041,7 @@ CREATE INDEX ix_material_request_line_wm ON material_request_line (wo_material_i
 | OI-WO-05 | 자재 요청 취소 이벤트 `MaterialRequestCancelled`를 기준 문서 §8에 추가 | INV 불출 작업 목록 | 추가 요청 |
 | OI-WO-06 | 대체 자재(2차) 적용 시 `wo_material` 행 추가 방식 | PRD 투입 검증 | 같은 `line_no`의 대체 행(`ext.substitute_of`) |
 | OI-WO-07 | 확정 해제 시 스냅샷 삭제 대신 버전 보관 여부 | 감사 | 1차 삭제(실적 참조 없음), 감사로그에 before 보관 |
+| OI-WO-08 | 부족 반제품 작업지시 자동 생성·상하위 지시 연결·취소/수량 변경 전파(다단계 전개) | 생산계획, MRP, MD BOM | 범위 밖(확장). 1차는 편의 기능(WO-F03)만 제공 |
 
 ---
 
@@ -1034,3 +1053,4 @@ CREATE INDEX ix_material_request_line_wm ON material_request_line (wo_material_i
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
 | v1.2 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영. wo_operation.area_id 추가·라인 NULL 허용, wo_op_equipment(허용 설비 스냅샷) 추가, 예정작업 매칭 규칙(WO-F09), BR-WO-18, WoQuery.scopeMatch |
 | v1.3 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |
+| v1.4 | 2026-12-07 | 확정 경고·소요량 미리보기에서 부족 반제품의 [작업지시 만들기] 편의 기능 추가(D-PLN-06). requirement-preview에 itemClass·canMake·suggestedPlanQty 추가, BR-WO-19(상위 지시와 연결·자동 전파 없음), OI-WO-08(자동 생성·MRP는 범위 밖), TS-WO-35~37. 스키마 변경 없음. |
