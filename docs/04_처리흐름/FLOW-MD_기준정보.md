@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-MD |
-| 버전 | v1.0.1 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 명세 | [SPEC-MD 기준정보 운영명세서](../05_파트명세/SPEC-MD_기준정보.md) |
@@ -78,7 +78,7 @@ flowchart TD
 | No | 처리 | 담당 서비스·테이블 | 실패 시 |
 |---|---|---|---|
 | 1 | 사이트(시간대·기본 언어), 공통코드(`ITEM_TYPE`, `INSP_TYPE`, `OP_CATEGORY`, `EQUIPMENT_TYPE`, `DEFECT_CATEGORY`), `md.default_*` 설정 | PLT · `site`, `code_value`, `config_value` | 이후 단계 MD-E010 |
-| 2 | 작업장(AREA) → 라인(LINE) | MD-F06 · `work_center` | MD-E042 계층 오류 |
+| 2 | 작업장(AREA) → 라인(LINE). LINE은 AREA 소속 필수 | MD-F06 · `work_center` | MD-E042 계층 오류 |
 | 3 | 설비(라인 소속) | MD-F07 · `equipment` | MD-E036 |
 | 4 | 창고(기본 로케이션 자동) → 로케이션(라인 사이드는 라인 지정) | MD-F08 · `warehouse`, `location` | MD-E046 |
 | 5 | 거래처 | MD-F11 · `partner` | MD-E001 |
@@ -230,7 +230,7 @@ sequenceDiagram
 ## 4. FLOW-MD-03 라우팅 등록·검증
 
 ### 목적
-품목·사이트의 공정 순서를 저장하고 승인한다. 라인·설비·단위·생산입고 위치·공정검사 기준이 현장에서 문제없이 쓰이도록 저장·승인 시점에 검증한다.
+품목·사이트의 공정 순서를 저장하고 승인한다. 수행 범위(AREA 필수, 라인·허용 설비 선택)·단위·생산입고 위치·공정검사 기준이 현장에서 문제없이 쓰이도록 저장·승인 시점에 검증한다.
 
 ### 트리거
 W-MD-05 저장(`POST/PATCH /api/v1/md/routings`) → 승인(`POST /routings/{id}/approve`).
@@ -250,9 +250,9 @@ flowchart TD
     C -->|아니오| E2["MD-E022 또는 MD-E017"]
     C -->|예| D{"공정 순번 유일 양수"}
     D -->|아니오| E3["MD-E035"]
-    D -->|예| F{"라인이 같은 사이트 LINE"}
+    D -->|예| F{"AREA 필수, 라인이 있으면 그 AREA 소속 LINE"}
     F -->|아니오| E4["MD-E036"]
-    F -->|예| G{"허용 설비가 라인 소속"}
+    F -->|예| G{"허용 설비가 공정 범위 소속"}
     G -->|아니오| E5["MD-E037"]
     G -->|예| H["SPI 공정 단위 환산 검사"]
     H --> I{"환산 가능"}
@@ -275,7 +275,7 @@ flowchart TD
 |---|---|---|---|
 | 1 | 저장: 상태 확인(DRAFT·신규), `rev_no = max + 1`(신규) | `RoutingService` · `routing` | MD-E005 |
 | 2 | 품목 분류·활성, 이 사이트 `item_site` 존재 | `item`, `item_site` | MD-E022 / MD-E017 |
-| 3 | 공정 행 검증: 순번, 공정 활성, 라인(LINE·같은 사이트), 설비 소속·기본 설비 1개, 생산입고 창고·로케이션 | `operation`, `work_center`, `equipment`, `warehouse`, `location` | MD-E035 / E004 / E036 / E037 / E015 |
+| 3 | 공정 행 검증: 순번, 공정 활성, AREA(필수)·라인(선택, 그 AREA 소속 LINE), 허용 설비(선택, 범위 소속)·기본 설비 1개, 생산입고 창고·로케이션 | `operation`, `work_center`, `equipment`, `warehouse`, `location` | MD-E035 / E004 / E036 / E037 / E015 |
 | 4 | SPI `validateSave(ROUTING)` — `op_uom_id` 환산 | UOM 구현 | UOM-E005 |
 | 5 | 마지막 순번 공정 `is_receipt_point = true`, 나머지 false | `routing_operation` | – |
 | 6 | 공정·허용 설비 전체 교체 저장(DRAFT는 기존 행 삭제 후 INSERT) | `routing_operation`, `routing_op_equipment` | 롤백 |
@@ -287,7 +287,7 @@ flowchart TD
 
 ### 트랜잭션·잠금
 - 저장·승인 각각 한 트랜잭션. 승인은 `item_site`(품목·사이트) 1행 잠금으로 같은 품목·사이트 동시 승인을 직렬화한다.
-- 라인·설비 검증은 읽기만 한다. 승인 후 설비의 라인이 바뀌면 MD-F07이 차단한다(MD-E037).
+- AREA·라인·설비 검증은 읽기만 한다. 승인 후 설비의 라인이 바뀌어 라우팅 공정 범위를 벗어나면 MD-F07이 차단한다(MD-E037).
 
 ### 생성·변경 데이터
 
@@ -497,3 +497,4 @@ flowchart TD
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
 | v1.0.1 | 2026-12-03 | PostgreSQL 전용 표현(ON CONFLICT, set_config, RLS 등)을 MariaDB 기준(INSERT IGNORE, ON DUPLICATE KEY UPDATE, 요청 컨텍스트)으로 정정 |
+| v1.1 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영(검증·스냅샷·작업 시작 흐름) |

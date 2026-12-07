@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-WO |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-WO 작업지시 처리흐름](../04_처리흐름/FLOW-WO_작업지시.md) |
@@ -101,6 +101,9 @@ erDiagram
     ROUTING ||--o{ WORK_ORDER : "사용 라우팅 버전"
     WORK_ORDER ||--o{ WORK_ORDER : "재작업 원지시"
     WORK_ORDER ||--o{ WO_OPERATION : "공정 스냅샷"
+    WO_OPERATION ||--o{ WO_OP_EQUIPMENT : "허용 설비 스냅샷"
+    EQUIPMENT ||--o{ WO_OP_EQUIPMENT : "설비"
+    WORK_CENTER ||--o{ WO_OPERATION : "AREA·라인"
     WORK_ORDER ||--o{ WO_MATERIAL : "자재 스냅샷"
     WORK_ORDER ||--o{ WO_STATUS_HISTORY : "상태 이력"
     WORK_ORDER ||--o{ MATERIAL_REQUEST : "자재 요청"
@@ -116,8 +119,9 @@ erDiagram
 
 | 테이블 | 이름 | 설명 | 주요 컬럼 |
 |---|---|---|---|
-| `work_order` | 작업지시 | 지시 헤더. 품목·수량·일정·라인·사용 버전·상태·진척 합계 | `wo_no`, `item_id`, `plan_qty`, `base_uom_id`, `status`, `source`, `bom_header_id`, `routing_id`, `over_production_rate`, `good_qty`, `defect_qty` |
-| `wo_operation` | 작업지시 공정 | 확정 시 `routing_operation`을 복사한 공정 목록. LOT 정책·입고점·검사 여부 포함 | `op_seq`, `operation_id`, `work_center_id`, `lot_policy`, `is_receipt_point`, `qc_required`, `op_uom_id`, `status`, `in_qty`, `good_qty`, `defect_qty` |
+| `work_order` | 작업지시 | 지시 헤더. 품목·수량·일정·라인(선택)·사용 버전·상태·진척 합계 | `wo_no`, `item_id`, `plan_qty`, `base_uom_id`, `status`, `source`, `bom_header_id`, `routing_id`, `over_production_rate`, `good_qty`, `defect_qty` |
+| `wo_operation` | 작업지시 공정 | 확정 시 `routing_operation`을 복사한 공정 목록. LOT 정책·입고점·검사 여부 포함 | `op_seq`, `operation_id`, `area_id`(필수), `work_center_id`(라인, 선택), `equipment_id`(배정, 선택), `lot_policy`, `is_receipt_point`, `qc_required`, `op_uom_id`, `status`, `in_qty`, `good_qty`, `defect_qty` |
+| `wo_op_equipment` | 작업지시 공정 허용 설비 | 확정 시 `routing_op_equipment`를 복사한 스냅샷. 없으면 공정 범위 안 모든 활성 설비 허용 | `wo_op_id`, `equipment_id`, `is_default` |
 | `wo_material` | 작업지시 자재 | 확정 시 `bom_line`을 복사하고 소요량을 계산한 자재 목록 | `item_id`, `qty_per`, `uom_id`, `loss_rate`, `op_seq`, `consumption_method`, `required_qty`, `requested_qty`, `issued_qty`, `consumed_qty` |
 | `wo_status_history` | 상태 이력 | 모든 상태 전이(불변) | `from_status`, `to_status`, `reason_code`, `memo` |
 | `material_request` | 자재 요청 | 불출 요청 헤더 | `mr_no`, `wo_id`, `to_location_id`, `status` |
@@ -223,17 +227,17 @@ stateDiagram-v2
 | 호출 | W-WO-01 작업지시 관리(수동), `POST /api/v1/wo/work-orders` · IF-F01 엑셀 업로드(행마다 호출) · IF-F03 ERP 수신 · `QcDispositionDecided` 구독(재작업) · 2차 생산계획 전환 |
 | 서비스 | `WoService.create(cmd)` |
 | 권한 | `WO_CREATE` (ERP·엑셀은 IF가 호출자 권한으로 실행, 재작업은 시스템 사용자) |
-| 입력 | `site_id`(헤더), `item_id`, `plan_qty {value, uom}`, `plan_start_date`, `plan_end_date`, `due_date`(선택), `priority`(1~9, 기본 설정값), `work_center_id`(라인), `equipment_id`(선택), `bom_header_id`·`routing_id`(선택, 비우면 확정 시 자동 선택), `source`(MANUAL/EXCEL/ERP/REWORK), `erp_order_no`(ERP 필수), `parent_wo_id`·`rework_lot_id`·`rework_disposition_id`(재작업), `memo`, `ext`, `client_request_id` |
+| 입력 | `site_id`(헤더), `item_id`, `plan_qty {value, uom}`, `plan_start_date`, `plan_end_date`, `due_date`(선택), `priority`(1~9, 기본 설정값), `work_center_id`(라인, 선택), `equipment_id`(선택), `bom_header_id`·`routing_id`(선택, 비우면 확정 시 자동 선택), `source`(MANUAL/EXCEL/ERP/REWORK), `erp_order_no`(ERP 필수), `parent_wo_id`·`rework_lot_id`·`rework_disposition_id`(재작업), `memo`, `ext`, `client_request_id` |
 
 **검증 (순서대로)**
 
 | No | 검증 | 실패 |
 |---|---|---|
-| 1 | 필수값: 품목, 수량, 시작·종료 계획일, 라인 | PLT-E011 |
+| 1 | 필수값: 품목, 수량, 시작·종료 계획일 (라인·설비는 선택) | PLT-E011 |
 | 2 | 품목이 활성이고 생산 품목(유형 SF/FG)이며 이 사이트의 `item_site`가 있음 | WO-E002 |
 | 3 | 수량 > 0, 단위 환산 가능(`UomService.toBase`), 정수 단위면 정수 | WO-E005, UOM-E001, UOM-E003 |
 | 4 | `plan_start_date ≤ plan_end_date`, `due_date`가 있으면 시작일 이후 | WO-E006 |
-| 5 | 라인(`work_center`)이 활성, 같은 사이트, 유형 LINE. 설비가 있으면 그 라인 소속 | WO-E009 |
+| 5 | 라인이 있으면 `work_center`가 활성, 같은 사이트, 유형 LINE. 설비가 있으면 활성이고 그 라인 소속(라인이 없으면 같은 사이트의 활성 설비) | WO-E009 |
 | 6 | BOM·라우팅을 지정했다면 같은 품목의 버전(상태 무관, 확정 시 승인 여부 재검사) | WO-E003, WO-E004 |
 | 7 | `source = ERP`: `erp_order_no` 필수. 같은 사이트·같은 ERP 오더가 이미 있으면 **갱신으로 전환**(상태 PLANNED일 때만), RELEASED 이후면 오류 | WO-E011 |
 | 8 | `source = REWORK`: `rework_lot_id` 필수, LOT 품목 = 지시 품목 | WO-E018 |
@@ -323,7 +327,10 @@ stateDiagram-v2
 
 1. `work_order` 행 잠금(`SELECT … FOR UPDATE`).
 2. **공정 스냅샷**: 라우팅의 `routing_operation`을 `op_seq` 순으로 `wo_operation`에 복사.
-   - 복사 컬럼: `op_seq`, `operation_id`, `work_center_id`(비어 있으면 지시 라인), `equipment_id`(기본 설비), `lot_policy`, `allow_split`, `allow_merge`, `is_receipt_point`, `qc_required`, `op_uom_id`, `receipt_location_id`.
+   - 복사 컬럼: `op_seq`, `operation_id`, `area_id`, `work_center_id`(라우팅 라인, 없으면 NULL), `lot_policy`, `allow_split`, `allow_merge`, `is_receipt_point`, `qc_required`, `op_uom_id`, `receipt_location_id`.
+   - 라우팅 공정의 허용 설비(`routing_op_equipment`)는 `wo_op_equipment`로 복사한다(`is_default` 포함). 허용 설비가 없으면 행을 만들지 않는다.
+   - `equipment_id`(배정 설비)는 **자동으로 채우지 않는다.** 배정(WO-F04)에서만 정한다. 기본(추천) 설비는 배정 화면의 제안값으로만 쓴다.
+   - 지시 헤더에 라인·설비가 있으면 그 공정의 수행 범위 안에 있는 공정에만 `work_center_id`·`equipment_id`를 채운다(라인이 공정 AREA 소속, 설비가 공정 범위 소속인 경우). 범위 밖 공정은 비워 둔다.
    - **마지막 공정은 항상 `is_receipt_point = true`**로 저장한다(BR-WO-05).
    - `receipt_location_id`가 비어 있고 입고점이면 `item_site` 기본 입고 로케이션을 넣는다. 그것도 없으면 NULL로 두고 PRD가 생산입고 때 오류(PRD-E014)를 낸다.
    - status = WAITING, 수량 0.
@@ -350,7 +357,7 @@ stateDiagram-v2
 | 1 | 상태 RELEASED, 설정 `wo.allow_unrelease = true` (아니면 WO-E001) |
 | 2 | 작업 기록 없음(§5.1) — 아니면 WO-E007 |
 | 3 | 자재 요청 중 불출 이행이 있으면 WO-E007(먼저 반납 처리). 이행 없는 요청은 자동 취소 |
-| 4 | `wo_operation`, `wo_material` 스냅샷 삭제(확정 전 상태로 되돌림 — 실적·투입 참조가 없으므로 안전) |
+| 4 | `wo_operation`, `wo_op_equipment`, `wo_material` 스냅샷 삭제(확정 전 상태로 되돌림 — 실적·투입 참조가 없으므로 안전) |
 | 5 | status = PLANNED, `released_at/by` NULL, 이력(reason 필수), `WorkOrderStatusChanged` 발행. RELEASE 시점에 만든 공정 LOT은 PRD가 이벤트로 정리 |
 
 > 스냅샷 시점: 이전 업무흐름도(v0.1)는 "지시 생성 시점 BOM 복사"로 그렸으나, v1.0은 **확정 시점 복사**로 정한다. PLANNED 동안은 기준정보 최신 버전을 따라가고, 확정 순간 고정한다. 생성 시 버전을 지정하면 그 버전을 쓴다.
@@ -367,13 +374,13 @@ stateDiagram-v2
 | No | 검증 | 실패 |
 |---|---|---|
 | 1 | 상태 PLANNED·RELEASED·IN_PROGRESS·ON_HOLD | WO-E001 |
-| 2 | 라인·설비가 같은 사이트, 설비는 해당 작업장 소속 | WO-E009 |
+| 2 | 라인·설비가 같은 사이트이고 공정 수행 범위 안: 라인은 공정 `area_id` 소속 LINE(라우팅에 라인이 있으면 그 라인), 설비는 배정 라인 소속(라인이 없으면 공정 AREA 아래 라인 소속)이며 허용 설비 스냅샷(`wo_op_equipment`)이 있으면 그 목록 안 | WO-E009 |
 | 3 | 공정 배정 변경은 그 공정이 `WAITING`일 때만(진행 중 공정의 작업장 변경 금지). 설비·작업자는 진행 중에도 변경 가능 | WO-E008 |
 | 4 | 작업자(`worker`)가 활성, 같은 사이트 | WO-E009 |
 
-처리: 값 변경 → (확정 이후) 감사로그 → `WorkOrderStatusChanged`(changeType = ASSIGNED) 발행. 현장 작업 목록은 배정 라인 기준으로 바로 바뀐다.
+처리: 값 변경 → (확정 이후) 감사로그 → `WorkOrderStatusChanged`(changeType = ASSIGNED) 발행. 현장 작업 목록은 예정작업 매칭 규칙(WO-F09)에 따라 바로 바뀐다. 배정은 수행 범위를 **좁히는 방향**(AREA → 라인 → 설비)으로만 할 수 있다. 범위를 넓히거나 벗어나려면 라우팅 새 리비전이 필요하다.
 
-> 배정은 **계획 정보**다. 실제 작업한 설비·작업자는 PRD 실적(`wip_op_record.equipment_id`, `worker_ids`)에 남는다. 배정과 실제가 달라도 실적은 막지 않는다(PRD 설정으로 강제 가능 — 2차).
+> 배정은 **계획 정보**다. 실제 작업한 AREA·라인·설비·작업자는 PRD 실적(`wip_op_record.area_id`, `work_center_id`, `equipment_id`, `worker_ids`)에 남는다. 배정을 비워 두면 공정 수행 범위 안의 어느 설비에서든 시작할 수 있고, 배정이 있으면 그 범위 안에서만 시작할 수 있다(PRD-E009).
 
 ### WO-F05 자재 요청 생성·취소, 불출 반영
 
@@ -486,13 +493,27 @@ stateDiagram-v2
 | 구분 | 내용 |
 |---|---|
 | 단계 | C |
-| 호출 | T-WO-01, `GET /api/v1/wo/field-work-orders?workCenterId=&equipmentId=&date=` |
+| 호출 | T-WO-01, `GET /api/v1/wo/field-work-orders?areaId=&workCenterId=&equipmentId=&date=` |
 | 권한 | `WO_VIEW` |
-| 대상 | 사이트·라인(하위 작업장 포함)별 status IN (RELEASED, IN_PROGRESS, ON_HOLD). ON_HOLD는 회색·잠금 표시 |
+| 대상 | 사이트의 status IN (RELEASED, IN_PROGRESS, ON_HOLD) 지시 중 아래 **예정작업 매칭 규칙**에 맞는 공정. 설비(`equipmentId`)를 주면 그 설비에서 할 수 있는 공정, 라인만 주면 그 라인, AREA만 주면 그 AREA의 공정. ON_HOLD는 회색·잠금 표시 |
 | 정렬 | `priority` 오름차순 → `plan_start_date` → `wo_no` |
 | 표시 | 지시번호, 품목 코드·이름(작업자 언어), 지시·양품·불량 수량(표시 단위: 첫 공정 `op_uom`), 진척률, 공정별 상태, 다음 작업 공정, 공정 LOT 수(대기·작업 중), 자재 요청 상태 |
 | 동작 | 지시 선택 → T-PRD-01 작업 시작 화면으로 이동(지시·공정 전달). 지시 바코드 스캔으로 바로 선택 |
 | 성능 | 1초 이내(SPEC-ALL §12 스캔 응답). 인덱스 `ix_wo_field` 사용 |
+
+**예정작업 매칭 규칙** — 설비 E(소속 라인 L, 그 라인의 AREA A)에서 할 수 있는 공정(`wo_operation` o)은 아래 중 **처음으로 해당하는 단계**에서 판정한다.
+
+| 순서 | 조건 | 일치 |
+|---|---|---|
+| 1 | `o.equipment_id`(배정 설비)가 있음 | E = `o.equipment_id` |
+| 2 | `wo_op_equipment`(허용 설비 스냅샷)에 행이 있음 | E가 그 목록에 있음 |
+| 3 | `o.work_center_id`(라인)가 있음 | L = `o.work_center_id` |
+| 4 | 그 밖(AREA만 지정) | A = `o.area_id` |
+
+- 공정 상태가 `WAITING`·`IN_PROGRESS`이고 지시 상태가 RELEASED·IN_PROGRESS·ON_HOLD인 공정만 대상이다. 앞 공정 진행 여부와 LOT 가용 여부는 PRD가 작업을 시작할 때 검사한다.
+- 라인(`workCenterId`)이나 AREA(`areaId`)만 주어지면 그 라인·AREA에 속한 설비를 기준으로 같은 순서로 판정한다.
+- 같은 판정을 PRD-F02가 작업 시작 검증으로 다시 쓴다(`WoQuery.scopeMatch(woOpId, equipmentId)`). 설비에서 [시작]을 누르면 공정·AREA·라인·설비가 모두 확정되어 `wip_op_record`에 남는다(PRD-F02).
+- 인덱스: `ix_wo_operation_area`, `ix_wo_operation_wc`, `ix_wo_op_equipment_eq`.
 
 ---
 
@@ -517,6 +538,7 @@ stateDiagram-v2
 | BR-WO-15 | 재작업 지시는 원지시(`parent_wo_id`)와 재작업 LOT을 기록한다. 같은 QC 처리 결정으로 두 번 만들지 않는다 | DB 제약 |
 | BR-WO-16 | 재고 부족은 기본 경고, 설정으로 확정 차단 | 설정 |
 | BR-WO-17 | 자재 요청 누적이 소요량을 넘으면 경고한다 | 경고 |
+| BR-WO-18 | 공정 수행 범위는 AREA(필수) → 라인 → 설비 순으로 좁아진다. 배정은 범위를 좁히는 방향으로만 하고, 현장 작업 시작은 이 범위 안에서만 할 수 있다 | 코어 강제 (PRD가 검사) |
 
 ---
 
@@ -607,6 +629,7 @@ stateDiagram-v2
 | `WoService.applyConsumption(woMaterialId, qty)` | PRD-F03·F04·F06 | `wo_material.consumed_qty += qty`(취소는 음수). **브리프 목록 외 추가** |
 | `WoQuery.operations(woId)` / `materials(woId)` | PRD, IF | 스냅샷 조회 |
 | `WoQuery.printData(woId, docType)` | IF-F05 | 출력 데이터 |
+| `WoQuery.scopeMatch(woOpId, equipmentId)` | PRD-F02·F04 | 설비가 공정 수행 범위 안인지 판정(WO-F09 매칭 규칙) → `{matched, level(EQUIPMENT/ALLOWED/LINE/AREA)}` |
 
 **`applyProgress` 처리 순서**
 1. `wo_operation` 행 잠금(지시 행은 PRD가 이미 잠금).
@@ -654,7 +677,7 @@ stateDiagram-v2
 | WO-E006 | `wo.error.invalid_schedule` | 일정 오류(시작 > 종료 등) |
 | WO-E007 | `wo.error.has_records` | 작업 기록·불출이 있어 취소·확정 해제 불가 |
 | WO-E008 | `wo.error.field_locked` | 현재 상태에서 바꿀 수 없는 항목 |
-| WO-E009 | `wo.error.invalid_assignment` | 라인·설비·작업자가 사이트·작업장과 맞지 않음 |
+| WO-E009 | `wo.error.invalid_assignment` | 라인·설비·작업자가 사이트·공정 수행 범위(AREA·라인)와 맞지 않음 |
 | WO-E010 | `wo.error.material_shortage` | 자재 재고 부족(차단 설정 시 오류, 아니면 경고) |
 | WO-E011 | `wo.error.erp_order_locked` | 같은 ERP 오더가 이미 확정되어 갱신 불가 |
 | WO-E012 | `wo.error.on_hold` | 보류 중인 지시 |
@@ -696,8 +719,8 @@ CREATE TABLE work_order (
     plan_end_date          date        NOT NULL,
     due_date               date,
     priority               smallint    NOT NULL DEFAULT 5,
-    work_center_id         uuid NOT NULL,  -- 라인
-    equipment_id           uuid,
+    work_center_id         uuid,           -- 라인 (선택)
+    equipment_id           uuid,           -- 설비 (선택)
     source                 varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
     erp_order_no           varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     parent_wo_id           uuid,       -- 재작업 원지시
@@ -768,8 +791,9 @@ CREATE TABLE wo_operation (
     routing_operation_id  uuid,  -- 복사 원본
     op_seq                int NOT NULL,
     operation_id          uuid NOT NULL,
-    work_center_id        uuid NOT NULL,
-    equipment_id          uuid,          -- 배정 설비 (계획)
+    area_id               uuid NOT NULL,                  -- 수행 범위 AREA (라우팅 복사)
+    work_center_id        uuid,                           -- 라인 (라우팅 복사 또는 배정). NULL = AREA 안 어느 라인이든
+    equipment_id          uuid,          -- 배정 설비 (계획). NULL = 허용 설비 스냅샷 또는 범위 안 어느 설비든
     assigned_worker_ids   json NOT NULL DEFAULT '[]',             -- 배정 작업자 (계획, worker.id)
     lot_policy            varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'KEEP',
     allow_split           boolean NOT NULL DEFAULT true,
@@ -797,12 +821,32 @@ CREATE TABLE wo_operation (
     CONSTRAINT fk_wo_operation_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
     CONSTRAINT fk_wo_operation_routing_operation_id FOREIGN KEY (routing_operation_id) REFERENCES routing_operation(id),
     CONSTRAINT fk_wo_operation_operation_id FOREIGN KEY (operation_id) REFERENCES operation(id),
+    CONSTRAINT fk_wo_operation_area_id FOREIGN KEY (area_id) REFERENCES work_center(id),
     CONSTRAINT fk_wo_operation_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_wo_operation_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
     CONSTRAINT fk_wo_operation_op_uom_id FOREIGN KEY (op_uom_id) REFERENCES uom(id),
     CONSTRAINT fk_wo_operation_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_wo_operation_area ON wo_operation (tenant_id, site_id, area_id, status);
 CREATE INDEX ix_wo_operation_wc ON wo_operation (tenant_id, site_id, work_center_id, status);
+
+-- ===== 작업지시 공정 허용 설비 (라우팅 허용 설비 스냅샷) =====
+-- 행이 없으면 공정 범위(라인, 없으면 AREA) 안의 모든 활성 설비 허용. 확정 시 routing_op_equipment 복사
+CREATE TABLE wo_op_equipment (
+    id                  uuid        PRIMARY KEY,
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    wo_op_id            uuid NOT NULL,
+    equipment_id        uuid NOT NULL,
+    is_default          boolean NOT NULL DEFAULT false,   -- 추천(기본) 설비. 배정 화면의 제안값
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
+    CONSTRAINT uq_wo_op_equipment UNIQUE (wo_op_id, equipment_id),
+    CONSTRAINT fk_wo_op_equipment_wo_op_id FOREIGN KEY (wo_op_id) REFERENCES wo_operation(id) ON DELETE CASCADE,
+    CONSTRAINT fk_wo_op_equipment_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_wo_op_equipment_eq ON wo_op_equipment (tenant_id, site_id, equipment_id);
 
 -- ===== 작업지시 자재 (BOM 스냅샷 + 소요량) =====
 CREATE TABLE wo_material (
@@ -961,6 +1005,10 @@ CREATE INDEX ix_material_request_line_wm ON material_request_line (wo_material_i
 | TS-WO-28 | 현장 작업 목록(라인 L1) | RELEASED·IN_PROGRESS·ON_HOLD만, 우선순위 순, 1초 이내 |
 | TS-WO-29 | 다른 테넌트 지시 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건 |
 | TS-WO-30 | 확정 후 수량 48 → 60 변경 | `required_qty` 재계산, 감사로그, `WorkOrderStatusChanged(UPDATED)` |
+| TS-WO-31 | 라우팅 공정이 AREA만 지정(허용 설비 없음)인 지시 확정 | `wo_operation`에 `area_id`만, `work_center_id`·`equipment_id` NULL, `wo_op_equipment` 0행. 그 AREA의 모든 설비의 예정작업에 표시 |
+| TS-WO-32 | 허용 설비 E1·E2가 있는 공정 확정 | `wo_op_equipment` 2행, `equipment_id` NULL. E1·E2의 예정작업에만 표시 |
+| TS-WO-33 | 허용 설비 E1·E2 공정에 E3 배정 | WO-E009 |
+| TS-WO-34 | AREA 공정에 라인 L1 배정 | `work_center_id = L1`. L1 소속 설비의 예정작업에만 표시, 다른 라인 설비에는 표시 안 됨 |
 
 ---
 
@@ -984,3 +1032,4 @@ CREATE INDEX ix_material_request_line_wm ON material_request_line (wo_material_i
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. 업무흐름도 v0.1 작업지시 장표와 SPEC-LOT-001 공정 정책을 WO 파트로 재구성, 스냅샷 시점을 확정 시점으로 정함 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
+| v1.2 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영. wo_operation.area_id 추가·라인 NULL 허용, wo_op_equipment(허용 설비 스냅샷) 추가, 예정작업 매칭 규칙(WO-F09), BR-WO-18, WoQuery.scopeMatch |

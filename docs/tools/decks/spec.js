@@ -217,7 +217,7 @@ const T3 = "03 데이터와 상태";
     UOM: ["uom_dimension", "uom", "item_uom", "lot_uom_measure"],
     INV: ["inventory_txn", "inventory_balance", "receipt · line", "inventory_adjustment", "ship_order · line", "shipment · line"],
     LOT: ["lot", "lot_status_history", "lot_genealogy", "lot_label_print"],
-    WO: ["work_order", "wo_operation", "wo_material", "wo_status_history", "material_request · line"],
+    WO: ["work_order", "wo_operation", "wo_op_equipment", "wo_material", "wo_status_history", "material_request · line"],
     PRD: ["wip_op_record", "material_consumption", "defect_record"],
     QC: ["inspection_request", "inspection_result", "result_item", "qc_disposition"],
     IF: ["interface_job", "interface_job_error", "erp_inbound_message", "erp_outbound", "print_job", "label_template", "printer", "api_client"],

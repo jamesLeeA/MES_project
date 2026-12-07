@@ -514,6 +514,7 @@ CREATE TABLE work_center (
     CONSTRAINT uq_work_center_code UNIQUE (tenant_id, site_id, work_center_code),
     CONSTRAINT ck_work_center_type CHECK (work_center_type IN ('AREA','LINE')),
     CONSTRAINT ck_work_center_parent CHECK (parent_id IS NULL OR parent_id <> id),
+    CONSTRAINT ck_work_center_level CHECK ((work_center_type = 'AREA' AND parent_id IS NULL) OR (work_center_type = 'LINE' AND parent_id IS NOT NULL)),   -- AREA 최상위, LINE은 AREA 소속 필수 (부모가 AREA 유형인지는 MD-E042)
     CONSTRAINT fk_work_center_site_id FOREIGN KEY (site_id) REFERENCES site(id),
     CONSTRAINT fk_work_center_parent_id FOREIGN KEY (parent_id) REFERENCES work_center(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -815,7 +816,8 @@ CREATE TABLE routing_operation (
     routing_id            uuid NOT NULL,
     op_seq                int NOT NULL,             -- 10, 20, 30 ...
     operation_id          uuid NOT NULL,
-    work_center_id        uuid NOT NULL,   -- type = LINE
+    area_id               uuid NOT NULL,   -- type = AREA. 수행 범위 (필수)
+    work_center_id        uuid,            -- type = LINE, 그 AREA 소속. 선택 (NULL = AREA 안 어느 라인이든)
     lot_policy            varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'KEEP',
     allow_split           boolean NOT NULL DEFAULT true,
     allow_merge           boolean NOT NULL DEFAULT false,
@@ -837,14 +839,16 @@ CREATE TABLE routing_operation (
     CONSTRAINT ck_routing_op_receipt CHECK (receipt_location_id IS NULL OR receipt_warehouse_id IS NOT NULL),
     CONSTRAINT fk_routing_operation_routing_id FOREIGN KEY (routing_id) REFERENCES routing(id),
     CONSTRAINT fk_routing_operation_operation_id FOREIGN KEY (operation_id) REFERENCES operation(id),
+    CONSTRAINT fk_routing_operation_area_id FOREIGN KEY (area_id) REFERENCES work_center(id),
     CONSTRAINT fk_routing_operation_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_routing_operation_receipt_warehouse_id FOREIGN KEY (receipt_warehouse_id) REFERENCES warehouse(id),
     CONSTRAINT fk_routing_operation_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_routing_op_operation ON routing_operation (tenant_id, operation_id);
+CREATE INDEX ix_routing_op_area ON routing_operation (tenant_id, area_id);
 CREATE INDEX ix_routing_op_wc ON routing_operation (tenant_id, work_center_id);
 
--- 라우팅 공정별 허용 설비 (v1.0 추가 테이블, MD 소유). 행이 없으면 라인의 모든 활성 설비 허용
+-- 라우팅 공정별 허용 설비 (v1.0 추가 테이블, MD 소유). 행이 없으면 범위(라인, 없으면 AREA) 안의 모든 활성 설비 허용
 CREATE TABLE routing_op_equipment (
     id                  uuid        PRIMARY KEY,
     tenant_id           uuid NOT NULL,
@@ -1846,8 +1850,8 @@ CREATE TABLE work_order (
     plan_end_date          date        NOT NULL,
     due_date               date,
     priority               smallint    NOT NULL DEFAULT 5,
-    work_center_id         uuid NOT NULL,  -- 라인
-    equipment_id           uuid,
+    work_center_id         uuid,           -- 라인 (선택)
+    equipment_id           uuid,           -- 설비 (선택)
     source                 varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL',
     erp_order_no           varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin,
     parent_wo_id           uuid,       -- 재작업 원지시
@@ -1918,8 +1922,9 @@ CREATE TABLE wo_operation (
     routing_operation_id  uuid,  -- 복사 원본
     op_seq                int NOT NULL,
     operation_id          uuid NOT NULL,
-    work_center_id        uuid NOT NULL,
-    equipment_id          uuid,          -- 배정 설비 (계획)
+    area_id               uuid NOT NULL,                  -- 수행 범위 AREA (라우팅 복사)
+    work_center_id        uuid,                           -- 라인 (라우팅 복사 또는 배정). NULL = AREA 안 어느 라인이든
+    equipment_id          uuid,          -- 배정 설비 (계획). NULL = 허용 설비 스냅샷 또는 범위 안 어느 설비든
     assigned_worker_ids   json NOT NULL DEFAULT '[]',             -- 배정 작업자 (계획, worker.id)
     lot_policy            varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'KEEP',
     allow_split           boolean NOT NULL DEFAULT true,
@@ -1947,12 +1952,32 @@ CREATE TABLE wo_operation (
     CONSTRAINT fk_wo_operation_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
     CONSTRAINT fk_wo_operation_routing_operation_id FOREIGN KEY (routing_operation_id) REFERENCES routing_operation(id),
     CONSTRAINT fk_wo_operation_operation_id FOREIGN KEY (operation_id) REFERENCES operation(id),
+    CONSTRAINT fk_wo_operation_area_id FOREIGN KEY (area_id) REFERENCES work_center(id),
     CONSTRAINT fk_wo_operation_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_wo_operation_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
     CONSTRAINT fk_wo_operation_op_uom_id FOREIGN KEY (op_uom_id) REFERENCES uom(id),
     CONSTRAINT fk_wo_operation_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_wo_operation_area ON wo_operation (tenant_id, site_id, area_id, status);
 CREATE INDEX ix_wo_operation_wc ON wo_operation (tenant_id, site_id, work_center_id, status);
+
+-- ===== 작업지시 공정 허용 설비 (라우팅 허용 설비 스냅샷) =====
+-- 행이 없으면 공정 범위(라인, 없으면 AREA) 안의 모든 활성 설비 허용. 확정 시 routing_op_equipment 복사
+CREATE TABLE wo_op_equipment (
+    id                  uuid        PRIMARY KEY,
+    tenant_id           uuid NOT NULL,
+    site_id             uuid NOT NULL,
+    wo_op_id            uuid NOT NULL,
+    equipment_id        uuid NOT NULL,
+    is_default          boolean NOT NULL DEFAULT false,   -- 추천(기본) 설비. 배정 화면의 제안값
+    created_at datetime(6) NOT NULL DEFAULT current_timestamp(6), created_by uuid NOT NULL,
+    updated_at datetime(6) NOT NULL DEFAULT current_timestamp(6), updated_by uuid NOT NULL,
+    version    int NOT NULL DEFAULT 0,
+    CONSTRAINT uq_wo_op_equipment UNIQUE (wo_op_id, equipment_id),
+    CONSTRAINT fk_wo_op_equipment_wo_op_id FOREIGN KEY (wo_op_id) REFERENCES wo_operation(id) ON DELETE CASCADE,
+    CONSTRAINT fk_wo_op_equipment_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_wo_op_equipment_eq ON wo_op_equipment (tenant_id, site_id, equipment_id);
 
 -- ===== 작업지시 자재 (BOM 스냅샷 + 소요량) =====
 CREATE TABLE wo_material (
@@ -2092,7 +2117,9 @@ CREATE TABLE wip_op_record (
     wo_id                uuid NOT NULL,
     wo_op_id             uuid NOT NULL,
     op_seq               int NOT NULL,
-    equipment_id         uuid,
+    area_id              uuid NOT NULL,                       -- 시작 시 확정된 AREA
+    work_center_id       uuid,                                -- 시작 시 확정된 라인 (설비의 소속 라인)
+    equipment_id         uuid,                                -- 시작 시 확정된 설비
     worker_ids           json NOT NULL DEFAULT '[]',          -- worker.id (사원증), §4.3 결정
     shift_id             uuid,
     work_date            date        NOT NULL,                       -- 업무 일자 (근무조 시작일)
@@ -2132,6 +2159,8 @@ CREATE TABLE wip_op_record (
     CONSTRAINT fk_wip_op_record_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_wip_op_record_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
     CONSTRAINT fk_wip_op_record_wo_op_id FOREIGN KEY (wo_op_id) REFERENCES wo_operation(id),
+    CONSTRAINT fk_wip_op_record_area_id FOREIGN KEY (area_id) REFERENCES work_center(id),
+    CONSTRAINT fk_wip_op_record_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_wip_op_record_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
     CONSTRAINT fk_wip_op_record_shift_id FOREIGN KEY (shift_id) REFERENCES shift(id),
     CONSTRAINT fk_wip_op_record_op_uom_id FOREIGN KEY (op_uom_id) REFERENCES uom(id),
@@ -2145,6 +2174,7 @@ ALTER TABLE wip_op_record
 CREATE INDEX ix_wip_op_record_lot ON wip_op_record (lot_id, op_seq);
 CREATE INDEX ix_wip_op_record_wo ON wip_op_record (tenant_id, wo_id, wo_op_id);
 CREATE INDEX ix_wip_op_record_date ON wip_op_record (tenant_id, site_id, work_date, equipment_id);
+CREATE INDEX ix_wip_op_record_area ON wip_op_record (tenant_id, site_id, work_date, area_id, work_center_id);
 CREATE INDEX ix_wip_op_record_output ON wip_op_record (output_lot_id);
 -- (제외) ix_wip_op_record_workers: MariaDB에는 JSON 배열용 GIN 인덱스가 없다. 배열 안의 값으로 찾는 조회는 JSON_CONTAINS (전체 검사)
 

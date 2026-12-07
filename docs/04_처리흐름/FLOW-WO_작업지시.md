@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-WO |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 SPEC | [SPEC-WO 작업지시 운영명세서](../05_파트명세/SPEC-WO_작업지시.md) |
@@ -52,7 +52,7 @@ flowchart TD
     C -->|예| D["단위 환산 - 기준 단위 수량"]
     D --> F{"수량 > 0 · 일정 맞음?"}
     F -->|아니오| E2["WO-E005 · WO-E006"]
-    F -->|예| G{"라인·설비 사이트 일치?"}
+    F -->|예| G{"라인·설비가 있으면 사이트·소속 일치?"}
     G -->|아니오| E3["WO-E009"]
     G -->|예| H{"출처가 ERP?"}
     H -->|예| H1{"같은 ERP 오더 있음?"}
@@ -78,7 +78,7 @@ flowchart TD
 | 2 | 필수값, 품목 활성·생산 품목(SF/FG)·`item_site` 존재 | `item`, `item_site` 조회 | PLT-E011, WO-E002 |
 | 3 | 입력 수량 → 기준 단위 환산, 정수 단위 확인 | `UomService.toBase` | UOM-E001, UOM-E003 |
 | 4 | 수량 > 0, 시작 ≤ 종료, 납기 ≥ 시작 | – | WO-E005, WO-E006 |
-| 5 | 라인 활성·같은 사이트·유형 LINE, 설비 소속 | `work_center`, `equipment` 조회 | WO-E009 |
+| 5 | 라인·설비는 선택. 있으면 라인 활성·같은 사이트·유형 LINE, 설비는 그 라인 소속 | `work_center`, `equipment` 조회 | WO-E009 |
 | 6 | ERP: 같은 사이트 ERP 오더 조회 → PLANNED면 갱신으로 전환 | `work_order` (`uq_work_order_erp`) | WO-E011 |
 | 7 | 재작업: `rework_lot_id` 필수, LOT 품목 = 지시 품목 | `lot` 조회 | WO-E018 |
 | 8 | 지시번호 채번(사이트 현지 날짜) | `NumberingService.next` | PLT-E020 |
@@ -121,7 +121,7 @@ flowchart TD
 |---|---|
 | 화면 | W-WO-01, W-WO-02 |
 | 서비스 | `WoService.release`, `WorkOrderStateMachine`, `RequirementCalculator.calc`, `UomService`, `InventoryQuery.available`, `ConfigService.get`, `OutboxService.append` |
-| 테이블 | 쓰기: `work_order`, `wo_operation`, `wo_material`, `wo_status_history`, (설정 시) `material_request`·`material_request_line` / 조회: `bom_header`, `bom_line`, `routing`, `routing_operation`, `item_site`, `inventory_balance` |
+| 테이블 | 쓰기: `work_order`, `wo_operation`, `wo_op_equipment`, `wo_material`, `wo_status_history`, (설정 시) `material_request`·`material_request_line` / 조회: `bom_header`, `bom_line`, `routing`, `routing_operation`, `item_site`, `inventory_balance` |
 
 ### 흐름도
 
@@ -162,7 +162,7 @@ flowchart TD
 | 2 | 기준일 결정(`wo.snapshot_date_basis`) | `ConfigService.get` | – |
 | 3 | BOM 선택: 지정 버전 또는 같은 품목·APPROVED·기준일 유효 | `bom_header` | WO-E003 |
 | 4 | 라우팅 선택: 같은 조건, 공정 1개 이상, `op_uom` 환산 가능 | `routing`, `routing_operation`, `UomService` | WO-E004, WO-E019, UOM-E005 |
-| 5 | `wo_operation` INSERT(op_seq 순, 마지막 공정 `is_receipt_point = true`, 입고 위치 기본값) | `wo_operation` | – |
+| 5 | `wo_operation` INSERT(op_seq 순, `area_id`·라인 복사, 마지막 공정 `is_receipt_point = true`, 입고 위치 기본값), `wo_op_equipment`에 허용 설비 복사(배정 설비 `equipment_id`는 비워 둠) | `wo_operation`, `wo_op_equipment` | – |
 | 6 | `wo_material` INSERT(라인 복사, 공정 미지정은 첫 공정, 투입 방식은 자재 `item_site`) | `wo_material`, `item_site` | – |
 | 7 | 소요량 계산(자재 기준 단위, 정수 단위 올림) | `RequirementCalculator.calc` | UOM-E001 |
 | 8 | 자재별 가용 재고 합과 (소요량 − 불출량) 비교 | `InventoryQuery.available` | WO-E010(차단) / 409 경고 |
@@ -182,6 +182,7 @@ flowchart TD
 |---|---|
 | `work_order` | status RELEASED, `bom_header_id`, `routing_id`, `released_at/by`, (경고 확인 시) `ext.shortage` |
 | `wo_operation` | 라우팅 공정 수만큼 INSERT (WAITING) |
+| `wo_op_equipment` | 라우팅 허용 설비 수만큼 INSERT (없으면 0행) |
 | `wo_material` | BOM 라인 수만큼 INSERT (`required_qty`) |
 | `wo_status_history` | PLANNED → RELEASED |
 | `outbox_event` | `WorkOrderReleased`, `WorkOrderStatusChanged`, (설정) `MaterialRequested` |
@@ -446,3 +447,4 @@ flowchart TD
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
+| v1.1 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영(검증·스냅샷·작업 시작 흐름) |

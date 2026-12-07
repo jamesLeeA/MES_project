@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-MD |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 흐름 | [FLOW-MD 기준정보 처리흐름](../04_처리흐름/FLOW-MD_기준정보.md) |
@@ -29,8 +29,8 @@
 | MD-F02 | 품목-사이트 설정 | C | LOT·검사·투입·불량·선입선출 정책, 기본 창고, 기본 BOM·라우팅 |
 | MD-F03 | BOM(버전·승인) | C | 다단계, 버전, 유효일, 로스율, 투입 공정, 순환 검사 |
 | MD-F04 | 공정 | C | 공정 마스터 |
-| MD-F05 | 라우팅(버전) | C | 공정 순서, 라인, 허용 설비, 공정 단위, LOT 정책, 공정검사 |
-| MD-F06 | 작업장·라인 | C | AREA → LINE 계층 |
+| MD-F05 | 라우팅(버전) | C | 공정 순서, 수행 범위(AREA 필수·라인·허용 설비 선택), 공정 단위, LOT 정책, 공정검사 |
+| MD-F06 | 작업장·라인 | C | AREA → LINE 2단계 계층(LINE은 AREA 소속 필수) |
 | MD-F07 | 설비 | C | 라인 소속, 설비 라벨 |
 | MD-F08 | 창고·로케이션 | C | 창고 유형, 라인 사이드 로케이션 |
 | MD-F09 | 작업자·근무조 | C | 사원증, 작업자 언어, 근무조·업무 일자 |
@@ -67,9 +67,9 @@
 | 유효 버전 | 기준일에 `valid_from ≤ 기준일 ≤ valid_to(또는 무기한)`인 APPROVED 버전 |
 | 스냅샷 | 작업지시 확정(WO-F03) 때 BOM·라우팅을 작업지시 테이블로 복사한 것. MD 변경은 스냅샷에 반영되지 않는다 |
 | 공정 (`operation`) | 프레스, 용접, 도장 같은 작업 종류. 테넌트 공통 |
-| 라우팅 | 품목을 만드는 공정 순서. 공장(사이트)별로 다르다 |
+| 라우팅 | 품목을 만드는 공정 순서. 공장(사이트)별로 다르다. 공정마다 수행 범위(AREA 필수, 라인·설비 선택)를 둔다 |
 | 생산입고 지점 (`is_receipt_point`) | 완료 시 생산입고(PRD-F05)가 일어나는 공정. 1차는 마지막 공정만 |
-| 작업장 (AREA) / 라인 (LINE) | 공장 구조 계층. 라인 아래 설비가 있다 |
+| 작업장 (AREA) / 라인 (LINE) | 공장 구조 2단계 계층(AREA → LINE). 라인 아래 설비가 있다. AREA는 최상위이고 LINE은 반드시 AREA에 속한다 |
 | 라인 사이드 로케이션 | 라인 옆 현장 자재 보관 위치. 불출 목적지, 백플러시 차감 위치 |
 | 업무 일자 | 근무조 시작 시각이 속한 사이트 현지 날짜. 자정을 넘는 야간조도 시작일 |
 | SPI | 코어가 정의하고 다른 모듈이 구현해 등록하는 인터페이스 |
@@ -186,9 +186,9 @@ erDiagram
 | `bom_line` | BOM 라인 | 테넌트 | 하위 품목, 소요량·단위, 로스율, 투입 공정, 투입 방식 덮어쓰기 | WO, UOM |
 | `operation` | 공정 | 테넌트 | 공정 코드·이름·분류, 기본 LOT 정책·공정검사 여부 | MD, WO, PRD |
 | `routing` | 라우팅 | 사이트 | 품목, 리비전, 상태, 유효 기간 | WO |
-| `routing_operation` | 라우팅 공정 | 사이트(헤더 따름) | 순번, 공정, 라인, LOT 정책, 분할·병합 허용, 생산입고 지점, 공정검사, 공정 단위, 표준 주기, 생산입고 창고·로케이션 | WO, PRD |
-| `routing_op_equipment` | 공정 허용 설비 | 사이트(헤더 따름) | **v1.0 추가 테이블.** 공정별 사용할 수 있는 설비와 기본 설비. 없으면 라인의 모든 설비 허용 | WO, PRD |
-| `work_center` | 작업장·라인 | 사이트 | AREA(작업장) → LINE(라인) 계층 | WO, PRD |
+| `routing_operation` | 라우팅 공정 | 사이트(헤더 따름) | 순번, 공정, **AREA(필수)**, 라인(선택), LOT 정책, 분할·병합 허용, 생산입고 지점, 공정검사, 공정 단위, 표준 주기, 생산입고 창고·로케이션 | WO, PRD |
+| `routing_op_equipment` | 공정 허용 설비 | 사이트(헤더 따름) | **v1.0 추가 테이블.** 공정별 사용할 수 있는 설비와 기본(추천) 설비. 없으면 라인(라인도 없으면 AREA)의 모든 활성 설비 허용 | WO, PRD |
+| `work_center` | 작업장·라인 | 사이트 | AREA(작업장) → LINE(라인) 2단계 계층 | WO, PRD |
 | `equipment` | 설비 | 사이트 | 소속 라인, 설비 코드(라벨), 유형, 제조사 | WO, PRD |
 | `warehouse` | 창고 | 사이트 | 유형 RAW·WIP·FG·DEFECT·QUARANTINE·SUPPLIER_RETURN | INV, QC |
 | `location` | 로케이션 | 사이트 | 창고 안 위치(라벨), 라인 사이드 여부·라인, 창고 기본 로케이션 | INV, PRD |
@@ -440,7 +440,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | 단계 | C |
 | 호출 | W-MD-05 · `POST /api/v1/md/routings`, `PATCH /routings/{id}`, `DELETE /routings/{id}`(DRAFT), `/copy`, `/approve`, `/obsolete` |
 | 권한 | 작성 `MD_ROUTING_EDIT`, 승인·폐기 `MD_ROUTING_APPROVE` |
-| 입력 | 헤더 `siteId(X-Site-Id), itemId, validFrom, validTo, description, changeReason` / 공정 `opSeq, operationId, workCenterId, lotPolicy, allowSplit, allowMerge, qcRequired, opUom, stdCycleSec, receiptWarehouseId, receiptLocationId, equipments[{equipmentId, isDefault}]` |
+| 입력 | 헤더 `siteId(X-Site-Id), itemId, validFrom, validTo, description, changeReason` / 공정 `opSeq, operationId, areaId(필수), workCenterId(선택, 라인), lotPolicy, allowSplit, allowMerge, qcRequired, opUom, stdCycleSec, receiptWarehouseId, receiptLocationId, equipments[{equipmentId, isDefault}]` |
 
 **저장 검증 (순서대로)**
 
@@ -450,8 +450,8 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | 2 | 품목 활성, 분류 SF·FG, 이 사이트의 `item_site` 존재 | MD-E004 / MD-E022 / MD-E017 |
 | 3 | `opSeq` 양수·유일 | MD-E035 |
 | 4 | 공정 활성 | MD-E004 |
-| 5 | `workCenterId`가 같은 사이트의 활성 **LINE** | MD-E036 |
-| 6 | 허용 설비가 모두 그 라인 소속·활성, 기본 설비는 최대 1개 | MD-E037 |
+| 5 | `areaId`가 같은 사이트의 활성 **AREA**. `workCenterId`가 있으면 같은 사이트의 활성 **LINE**이고 그 부모가 `areaId` | MD-E036 |
+| 6 | 허용 설비(선택)가 모두 활성이고 공정 범위 안(라인이 있으면 그 라인 소속, 없으면 `areaId` 아래 라인 소속), 기본 설비는 최대 1개 | MD-E037 |
 | 7 | 생산입고 창고·로케이션: 같은 사이트, 활성, 로케이션이 그 창고 소속 | MD-E015 |
 | 8 | `MasterDataValidator.validateSave(ROUTING)` — `op_uom` 환산(UOM-E005) | UOM-E005 등 |
 
@@ -459,6 +459,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 - 저장 시 `opSeq`가 가장 큰 공정의 `is_receipt_point = true`, 나머지는 false로 **자동 설정**한다(BR-MD-11). 사용자가 입력하지 않는다.
 - 마지막 공정에 생산입고 창고가 없으면 `item_site.default_warehouse_id`를 쓴다. 둘 다 없으면 승인 검증에서 `MD-E038`.
 - 공정 신규 행의 `lot_policy`, `qc_required` 초기값은 `operation.default_*`.
+- **수행 범위 3단계(D-MD-07)**: AREA는 필수이고, 라인과 허용 설비는 선택이다. 라우팅이 정하는 것은 "이 공정을 어느 범위에서 할 수 있는가"이며 실제 라인·설비는 작업지시 배정(WO-F04)이나 현장 작업 시작(PRD-F02)에서 확정된다. 허용 설비는 작업량 배분이 아니라 **설비 자격 제한**이 필요할 때만 등록한다.
 
 **승인 검증**: 저장 검증 1~8 + 아래.
 
@@ -486,8 +487,8 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | 권한 | `MD_FACTORY_EDIT` |
 | 입력 | `workCenterCode, workCenterName, workCenterType(AREA/LINE), parentId, sortOrder, translations` |
 
-**검증**: 필수값 → 코드 형식·중복(사이트 내) → 계층 규칙: AREA의 부모는 없음 또는 AREA, LINE의 부모는 AREA 또는 없음(`MD-E042`) → 부모 같은 사이트·활성 → 부모 변경 시 순환 없음(`MD-E043`) → 유형 변경은 하위 행(설비, 라인 사이드 로케이션, 라우팅 공정)이 없을 때만(`MD-E044`).
-**비활성**: 활성 하위 라인·설비가 있으면 ERROR(`MD-E045`, 먼저 하위를 비활성). APPROVED 라우팅 공정이 이 라인을 쓰면 WARN(`MD-E021`). WO 검증기 WARN.
+**검증**: 필수값 → 코드 형식·중복(사이트 내) → 계층 규칙: AREA는 부모가 없다(최상위), LINE의 부모는 같은 사이트의 활성 AREA이며 필수(`MD-E042`) → 부모 같은 사이트·활성 → 부모 변경 시 순환 없음(`MD-E043`) → 유형 변경은 하위 행(설비, 라인 사이드 로케이션, 라우팅 공정)이 없을 때만(`MD-E044`).
+**비활성**: 활성 하위 라인·설비가 있으면 ERROR(`MD-E045`, 먼저 하위를 비활성). APPROVED 라우팅 공정이 이 AREA·라인을 쓰면 WARN(`MD-E021`). WO 검증기 WARN.
 
 ### MD-F07 설비
 
@@ -498,7 +499,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | 권한 | `MD_FACTORY_EDIT` |
 | 입력 | `equipmentCode, equipmentName, equipmentType, workCenterId, maker, modelNo, serialNo, installDate, translations` |
 
-**검증**: 필수값 → 코드 형식·중복(사이트 내) → `workCenterId`가 같은 사이트 활성 LINE(`MD-E036`) → `equipmentType`이 공통코드 `EQUIPMENT_TYPE` 값(`MD-E010`) → 라인 변경 시 이 설비를 허용 설비로 쓰는 APPROVED 라우팅 공정이 다른 라인이면 ERROR(`MD-E037`, 라우팅 새 리비전 필요).
+**검증**: 필수값 → 코드 형식·중복(사이트 내) → `workCenterId`가 같은 사이트 활성 LINE(`MD-E036`) → `equipmentType`이 공통코드 `EQUIPMENT_TYPE` 값(`MD-E010`) → 라인 변경 시 이 설비를 허용 설비로 쓰는 APPROVED 라우팅 공정의 수행 범위(라인·AREA)를 벗어나면 ERROR(`MD-E037`, 라우팅 새 리비전 필요).
 **처리**: 저장, 감사로그, `MasterDataChanged(EQUIPMENT)`. 설비 라벨은 IF-F05 `LabelService.print('EQUIPMENT', id)`로 출력(커밋 후).
 **비활성**: 진행 중 작업지시 배정 WARN(WO 검증기). 실시간 가동·비가동 상태는 2차 별도 테이블(OI-MD-05).
 
@@ -640,7 +641,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | `MdQuery.effectiveInspectionSpec(itemId, inspType, operationId, asOf)` | 유효 검사기준 + 항목 | QC |
 | `MdQuery.lineSideLocation(workCenterId)` | 라인 사이드 로케이션 | INV, PRD |
 | `MdQuery.workerByBadge(badgeNo)` | 작업자(언어, 기본 라인) | PRD, PLT |
-| `MdQuery.locationByCode(siteId, code)` / `equipmentByCode(siteId, code)` | 스캔 해석 | INV, PRD |
+| `MdQuery.locationByCode(siteId, code)` / `equipmentByCode(siteId, code)` | 스캔 해석. 설비는 `{equipmentId, lineId, areaId}`(소속 라인·AREA)를 함께 돌려준다 | INV, PRD |
 | `ShiftQuery.resolve(siteId, at)` | 근무조·업무 일자 | LOT, PRD |
 | `MdQuery.defectCodes(operationId)` | 공정별 불량 코드 | PRD, QC |
 
@@ -664,7 +665,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | BR-MD-09 | BOM은 순환할 수 없고 상위 품목을 자기 하위로 둘 수 없다. 전개 깊이는 `md.bom_max_depth` 이하 | 코어 강제 |
 | BR-MD-10 | BOM 단위·공정 단위·기준 단위 검증은 `MasterDataValidator`(UOM 구현)가 통과해야 저장된다 | 코어 강제 |
 | BR-MD-11 | 라우팅의 마지막 공정만 `is_receipt_point = true`다(1차). 서버가 자동 설정한다 | 코어 강제 |
-| BR-MD-12 | 라우팅 공정의 라인은 같은 사이트의 LINE이고, 허용 설비는 그 라인 소속이어야 한다. 허용 설비가 없으면 라인의 모든 활성 설비 허용 | 코어 강제 |
+| BR-MD-12 | 라우팅 공정의 수행 범위는 AREA(필수) → 라인(선택) → 허용 설비(선택) 순으로 좁아진다. 라인은 그 AREA 소속, 허용 설비는 그 라인(라인이 없으면 그 AREA 아래 라인) 소속이어야 한다. 허용 설비가 없으면 범위 안의 모든 활성 설비 허용 | 코어 강제 |
 | BR-MD-13 | 근무조가 자정을 넘으면 업무 일자는 근무조 시작일이다 | 코어 강제 |
 | BR-MD-14 | 사원증 번호는 테넌트 안에서 유일하다 | DB 제약 |
 | BR-MD-15 | 라인 하나에 활성 라인 사이드 로케이션은 최대 1개다 | DB 제약 |
@@ -740,7 +741,7 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | W-MD-02 | 품목-사이트 설정 | 기준정보 담당 | 사이트 선택 → 정책 편집. 각 값 옆에 "상속값" 표시와 "상속으로 되돌리기" 버튼. 기본 창고·BOM·라우팅 선택 |
 | W-MD-03 | BOM 관리 | 기준정보 담당 | 품목 선택 → 리비전 목록(상태·유효기간), 라인 편집(DRAFT만), 새 리비전 복사, 승인·폐기, 정전개 트리, 역전개(사용처), 리비전 비교(추가·삭제·수량 변경 강조) |
 | W-MD-04 | 공정 관리 | 기준정보 담당 | 공정 코드·이름·분류·기본 LOT 정책·공정검사 기본값 |
-| W-MD-05 | 라우팅 관리 | 기준정보 담당 | 사이트·품목 → 리비전 목록, 공정 순서 표(순번·공정·라인·설비·단위·LOT 정책·검사), 마지막 공정 생산입고 위치, 승인·폐기·복사 |
+| W-MD-05 | 라우팅 관리 | 기준정보 담당 | 사이트·품목 → 리비전 목록, 공정 순서 표(순번·공정·AREA·라인·설비·단위·LOT 정책·검사), 마지막 공정 생산입고 위치, 승인·폐기·복사 |
 | W-MD-06 | 공장 구조·설비 | 기준정보 담당 | 작업장 → 라인 → 설비 트리, 설비 상세, 설비 라벨 출력 |
 | W-MD-07 | 창고·로케이션 | 기준정보·창고 | 창고 목록(유형), 로케이션 목록(라인 사이드·라인), 로케이션 라벨 출력 |
 | W-MD-08 | 작업자·근무조 | 기준정보·반장 | 작업자(사원증·언어·기본 라인·근무조), 사원증 바코드 출력, 근무조 시간표(자정 넘김 표시) |
@@ -856,13 +857,13 @@ SELECT path FROM down WHERE item_id = :'parent'::uuid LIMIT 1;   -- 행이 있�
 | MD-E033 | `md.warn.op_seq_not_in_routing` | BOM 투입 공정이 라우팅에 없음 (WARN) |
 | MD-E034 | `md.warn.child_bom_missing` | 하위 반제품에 승인 BOM 없음 (WARN) |
 | MD-E035 | `md.error.op_seq_invalid` | 공정 순번 중복·0 이하 |
-| MD-E036 | `md.error.work_center_not_line` | 라인(LINE)이 아니거나 다른 사이트 |
-| MD-E037 | `md.error.equipment_not_in_line` | 설비가 공정 라인 소속이 아님 |
+| MD-E036 | `md.error.work_center_not_line` | 공정 범위 작업장 위반(AREA·LINE 유형이 아니거나 다른 사이트, 라인이 지정 AREA 소속이 아님) |
+| MD-E037 | `md.error.equipment_not_in_line` | 설비가 공정 수행 범위(라인·AREA) 소속이 아님 |
 | MD-E038 | `md.error.receipt_location_missing` | 마지막 공정 생산입고 위치를 정할 수 없음 |
 | MD-E039 | `md.error.routing_no_operations` | 공정 없는 라우팅 승인 |
 | MD-E040 | `md.error.validator_unavailable` | 필수 검증 SPI(단위) 미등록 |
 | MD-E041 | `md.warn.qc_spec_missing` | 공정검사 대상인데 검사기준 없음 (WARN) |
-| MD-E042 | `md.error.work_center_hierarchy` | 작업장·라인 계층 규칙 위반 |
+| MD-E042 | `md.error.work_center_hierarchy` | 작업장·라인 계층 규칙 위반(AREA 최상위, LINE은 AREA 소속 필수) |
 | MD-E043 | `md.error.work_center_cycle` | 작업장 계층 순환 |
 | MD-E044 | `md.error.work_center_type_locked` | 하위 데이터가 있어 유형 변경 불가 |
 | MD-E045 | `md.error.active_children` | 활성 하위 데이터가 있어 비활성 불가 |
@@ -933,6 +934,7 @@ CREATE TABLE work_center (
     CONSTRAINT uq_work_center_code UNIQUE (tenant_id, site_id, work_center_code),
     CONSTRAINT ck_work_center_type CHECK (work_center_type IN ('AREA','LINE')),
     CONSTRAINT ck_work_center_parent CHECK (parent_id IS NULL OR parent_id <> id),
+    CONSTRAINT ck_work_center_level CHECK ((work_center_type = 'AREA' AND parent_id IS NULL) OR (work_center_type = 'LINE' AND parent_id IS NOT NULL)),   -- AREA 최상위, LINE은 AREA 소속 필수 (부모가 AREA 유형인지는 MD-E042)
     CONSTRAINT fk_work_center_site_id FOREIGN KEY (site_id) REFERENCES site(id),
     CONSTRAINT fk_work_center_parent_id FOREIGN KEY (parent_id) REFERENCES work_center(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1254,7 +1256,8 @@ CREATE TABLE routing_operation (
     routing_id            uuid NOT NULL,
     op_seq                int NOT NULL,             -- 10, 20, 30 ...
     operation_id          uuid NOT NULL,
-    work_center_id        uuid NOT NULL,   -- type = LINE
+    area_id               uuid NOT NULL,   -- type = AREA. 수행 범위 (필수)
+    work_center_id        uuid,            -- type = LINE, 그 AREA 소속. 선택 (NULL = AREA 안 어느 라인이든)
     lot_policy            varchar(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'KEEP',
     allow_split           boolean NOT NULL DEFAULT true,
     allow_merge           boolean NOT NULL DEFAULT false,
@@ -1276,14 +1279,16 @@ CREATE TABLE routing_operation (
     CONSTRAINT ck_routing_op_receipt CHECK (receipt_location_id IS NULL OR receipt_warehouse_id IS NOT NULL),
     CONSTRAINT fk_routing_operation_routing_id FOREIGN KEY (routing_id) REFERENCES routing(id),
     CONSTRAINT fk_routing_operation_operation_id FOREIGN KEY (operation_id) REFERENCES operation(id),
+    CONSTRAINT fk_routing_operation_area_id FOREIGN KEY (area_id) REFERENCES work_center(id),
     CONSTRAINT fk_routing_operation_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_routing_operation_receipt_warehouse_id FOREIGN KEY (receipt_warehouse_id) REFERENCES warehouse(id),
     CONSTRAINT fk_routing_operation_receipt_location_id FOREIGN KEY (receipt_location_id) REFERENCES location(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_routing_op_operation ON routing_operation (tenant_id, operation_id);
+CREATE INDEX ix_routing_op_area ON routing_operation (tenant_id, area_id);
 CREATE INDEX ix_routing_op_wc ON routing_operation (tenant_id, work_center_id);
 
--- 라우팅 공정별 허용 설비 (v1.0 추가 테이블, MD 소유). 행이 없으면 라인의 모든 활성 설비 허용
+-- 라우팅 공정별 허용 설비 (v1.0 추가 테이블, MD 소유). 행이 없으면 범위(라인, 없으면 AREA) 안의 모든 활성 설비 허용
 CREATE TABLE routing_op_equipment (
     id                  uuid        PRIMARY KEY,
     tenant_id           uuid NOT NULL,
@@ -1472,6 +1477,10 @@ CREATE TABLE inspection_spec_item (
 | TS-MD-31 | 엑셀 BOM 시트에 없는 하위 품목 코드 | 해당 BOM 문서 전체 실패 MD-E060, 다른 BOM 문서는 저장 |
 | TS-MD-32 | 같은 `clientRequestId`로 품목 생성 재요청 | 첫 응답 그대로 반환, 중복 생성 없음 |
 | TS-MD-33 | 다른 사용자가 먼저 수정한 품목을 이전 `version`으로 수정 | PLT-E015 |
+| TS-MD-34 | 라우팅 공정을 AREA만 지정(라인·설비 없음)해 저장 | 저장 성공(`work_center_id` NULL, 허용 설비 0건) |
+| TS-MD-35 | 라우팅 공정에 `areaId` 없이 저장 | 필수값 오류(PLT-E011) |
+| TS-MD-36 | 공정 AREA A1에 AREA A2 소속 라인 L2를 지정 | MD-E036 |
+| TS-MD-37 | 부모 없는 LINE 등록 | MD-E042 |
 
 ---
 
@@ -1499,3 +1508,4 @@ CREATE TABLE inspection_spec_item (
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. SPEC-LOT-001·SPEC-UOM-001의 `item_site`·`routing_operation`·`item`·`bom` 확장 컬럼(ALTER)을 MD 소유 CREATE TABLE로 통합. `routing_op_equipment` 추가, `MasterDataValidator` SPI·`MasterDataChanged` 이벤트 정의 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
+| v1.2 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07). routing_operation.area_id 추가·work_center_id NULL 허용, LINE은 AREA 소속 필수(ck_work_center_level), 검증·BR-MD-12·오류 문구 갱신 |

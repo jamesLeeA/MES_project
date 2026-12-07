@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | FLOW-PRD |
-| 버전 | v1.0 |
+| 버전 | v1.1 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 SPEC | [SPEC-PRD 생산실적 운영명세서](../05_파트명세/SPEC-PRD_생산실적.md) |
@@ -64,10 +64,10 @@ flowchart TD
     D2 -->|예| D3{"스캔 공정 = 현재 공정?"}
     D3 -->|앞 공정 또는 순서 강제| E6["PRD-E008"]
     D3 -->|뒤 공정, 강제 해제| W1["409 경고 PRD-E007 - 확인 시 공정 이동"]
-    D3 -->|예| G{"설비·작업자 유효?"}
+    D3 -->|예| G{"설비가 공정 수행 범위 안 · 작업자 유효?"}
     W1 --> G
     G -->|아니오| E7["PRD-E009 · PRD-E020"]
-    G -->|예| H["wip_op_record INSERT - RUNNING, in_qty = lot.qty"]
+    G -->|예| H["AREA·라인·설비 확정 후 wip_op_record INSERT - RUNNING, in_qty = lot.qty"]
     H --> I["LOT op_state RUNNING"]
     I --> J["WoService.markInProgress - 지시·공정 진행"]
     J --> K["outbox WipOperationStarted"]
@@ -83,8 +83,8 @@ flowchart TD
 | 3 | (START 모드) 생성 수량 계산(`lot_gen_rule`), 합계 확인, LOT 생성 | `LotService.create` (채번 LOT_SF·LOT_FG) | PRD-E006 |
 | 4 | LOT 잠금, 단계·상태·op_state 확인 | `lot` (LOT 조회 서비스) | PRD-E002, LOT-E009, PRD-E016 |
 | 5 | 스캔 공정과 현재 공정 비교, 건너뛰기 경고 | `wo_operation` 조회 | PRD-E008, 409 PRD-E007 |
-| 6 | 설비·작업자 검증, 근무조·업무 일자 결정 | `equipment`, `worker`, `shift` 조회 | PRD-E009, PRD-E020 |
-| 7 | 공정 실적 생성 | `wip_op_record` INSERT | 롤백 (`uq_wip_op_running` 위반 시 PRD-E016) |
+| 6 | 설비가 공정 수행 범위 안인지 검증(배정 설비 → 허용 설비 → 라인 → AREA), 작업자 검증, 근무조·업무 일자 결정 | `WoQuery.scopeMatch`, `equipment`, `worker`, `shift` 조회 | PRD-E009, PRD-E020 |
+| 7 | 공정 실적 생성(공정·AREA·라인·설비 확정) | `wip_op_record` INSERT | 롤백 (`uq_wip_op_running` 위반 시 PRD-E016) |
 | 8 | LOT 작업 중 표시 | `LotService.setOpState` | 롤백 |
 | 9 | 지시·공정 진행 전환, 공정 `in_qty` 누적 | `WoService.markInProgress` | 롤백 |
 | 10 | 이벤트 기록 | `OutboxService.append(WipOperationStarted)` | 롤백 |
@@ -498,3 +498,4 @@ flowchart TD
 | 버전 | 날짜 | 내용 |
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 최초 작성 |
+| v1.1 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영(검증·스냅샷·작업 시작 흐름) |

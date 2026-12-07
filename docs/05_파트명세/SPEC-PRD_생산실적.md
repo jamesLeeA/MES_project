@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-PRD |
-| 버전 | v1.1 |
+| 버전 | v1.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 FLOW | [FLOW-PRD 생산실적 처리흐름](../04_처리흐름/FLOW-PRD_생산실적.md) |
@@ -258,17 +258,18 @@ stateDiagram-v2
 | 4 | LOT 상태 AVAILABLE (ON_HOLD는 E009, 그 밖은 E002) | LOT-E009, LOT-E002 |
 | 5 | LOT `op_state = QUEUED` (이미 RUNNING) | PRD-E016 |
 | 6 | 스캔한 공정 = 현재 공정. 앞 공정이면 오류. 뒤 공정이면 `prd.enforce_op_sequence = true`면 오류, false면 "공정 건너뜀" 경고(409) | PRD-E008, PRD-E007(경고) |
-| 7 | 설비: 지정 시 활성·같은 사이트·공정 작업장(하위 포함) 소속. `prd.require_equipment = true`면 필수 | PRD-E009 |
+| 7 | 설비: 지정 시 활성·같은 사이트이고 **공정 수행 범위 안**(`WoQuery.scopeMatch(woOpId, equipmentId)`: 배정 설비 → 허용 설비 스냅샷 → 라인 → AREA 순, SPEC-WO WO-F09). `prd.require_equipment = true`(기본)면 필수 | PRD-E009 |
 | 8 | 작업자: `prd.require_worker = true`면 1명 이상, 모두 활성·같은 사이트 | PRD-E020 |
 
 **처리**
 1. `WoService.lockForProduction(woId)` → `LotService` 대상 LOT 행 잠금(`SELECT … FOR UPDATE` — LOT 조회 서비스).
 2. (START 모드, LOT 미지정) PRD-F01 호출로 LOT 생성.
 3. (공정 건너뜀 확인 시) `LotService.moveToOperation(lotId, scannedWoOpId, lot.qty)` — 건너뛴 공정은 실적 없이 남고 `ext.skipped_op_seq`에 기록.
-4. `wip_op_record` INSERT: status RUNNING, `in_qty = lot.qty`, `op_seq`, `equipment_id`, `worker_ids`, `shift_id`(시각으로 MD 근무조 결정), `work_date`(근무조 시작일 기준 업무 일자), `op_uom_id`(= `wo_operation.op_uom_id`).
-5. `LotService.setOpState(lotId, 'RUNNING')`.
-6. `WoService.markInProgress(woId, woOpId, in_qty)` — 지시 RELEASED → IN_PROGRESS, 공정 WAITING → IN_PROGRESS.
-7. `OutboxService.append(WipOperationStarted)`.
+4. **수행 위치 확정**: 설비가 있으면 `equipment.work_center_id`가 라인, 그 라인의 부모가 AREA다(`MdQuery.equipmentByCode`). 설비가 없으면(`prd.require_equipment = false`) `wo_operation.area_id`·`work_center_id`를 그대로 쓴다. 이렇게 공정·AREA·라인·설비가 시작 시점에 확정된다.
+5. `wip_op_record` INSERT: status RUNNING, `in_qty = lot.qty`, `op_seq`, `area_id`, `work_center_id`(라인), `equipment_id`, `worker_ids`, `shift_id`(시각으로 MD 근무조 결정), `work_date`(근무조 시작일 기준 업무 일자), `op_uom_id`(= `wo_operation.op_uom_id`).
+6. `LotService.setOpState(lotId, 'RUNNING')`.
+7. `WoService.markInProgress(woId, woOpId, in_qty)` — 지시 RELEASED → IN_PROGRESS, 공정 WAITING → IN_PROGRESS.
+8. `OutboxService.append(WipOperationStarted)`.
 
 | 출력 | `opRecordId`, LOT, 공정(`opSeq`, 공정명), `inQty`(표시 단위 = 공정 단위), 투입 대상 자재 목록(이 공정 `op_seq`의 SCAN 자재와 남은 소요량) |
 |---|---|
@@ -324,7 +325,7 @@ stateDiagram-v2
 | 단계 | C |
 | 호출 | T-PRD-03 실적 입력, `POST /api/v1/prd/op-records/{id}/report`. 간이 모드(작업 시작 없이 첫 실적): `POST /api/v1/prd/op-records` with `mode = START_AND_REPORT` |
 | 권한 | `PRD_REPORT` |
-| 입력 | `op_record_id`, `good_qty {value, uom}`(공정 단위 권장), `defects[{defect_code_id, qty {value, uom}}]`, `complete`(true/false), `ended_at`(선택), `equipment_id`·`worker_ids`(변경 시), `good_qty2`(이중 단위 실측, 입고점), `confirmWarnings`, `client_request_id` |
+| 입력 | `op_record_id`, `good_qty {value, uom}`(공정 단위 권장), `defects[{defect_code_id, qty {value, uom}}]`, `complete`(true/false), `ended_at`(선택), `equipment_id`·`worker_ids`(변경 시. 설비를 바꾸면 PRD-F02 검증 7을 다시 하고 `area_id`·`work_center_id`를 다시 정한다), `good_qty2`(이중 단위 실측, 입고점), `confirmWarnings`, `client_request_id` |
 
 **검증 (순서대로)**
 
@@ -535,7 +536,7 @@ function report(cmd):                                   # PRD-F04
 | `prd.over_consumption_policy` | SITE | WARN | 소요량 초과 투입 처리. OFF / WARN / BLOCK |
 | `prd.over_consumption_rate` | ITEM_SITE | 0 | 초과 투입 허용률(소요량 대비) |
 | `prd.over_production_rate` | ITEM_SITE | 0 | 초과 생산 허용률 기본값. `item_site.over_production_rate`가 없을 때 WO가 생성 시 사용, 확정 시 지시에 고정 |
-| `prd.require_equipment` | SITE | false | 작업 시작 시 설비 필수 |
+| `prd.require_equipment` | SITE | true | 작업 시작 시 설비 필수. 설비에서 시작해야 공정·AREA·라인·설비가 모두 확정된다. 끄면 설비 없이 시작할 수 있고 AREA·라인은 `wo_operation` 값을 쓴다 |
 | `prd.require_worker` | SITE | true | 작업 시작 시 작업자 1명 이상 필수 |
 | `prd.cancel_window_hours` | SITE | 0 | 실적 취소 가능 시간(0 = 제한 없음, 마감 전까지) |
 
@@ -574,7 +575,7 @@ function report(cmd):                                   # PRD-F04
 
 | 화면 ID | 이름 | 사용자 | 주요 항목·동작 |
 |---|---|---|---|
-| T-PRD-01 | 작업 시작 | 작업자 | 런카드(LOT) 스캔 또는 현장 작업 목록(T-WO-01)에서 지시 선택 → 현재 공정 자동 표시, 설비 스캔, 사원증 스캔(여러 명), [시작]. 오류는 빨간 화면·경고음 |
+| T-PRD-01 | 작업 시작 | 작업자 | 런카드(LOT) 스캔 또는 현장 작업 목록(T-WO-01)에서 지시 선택 → 현재 공정 자동 표시, 설비 스캔(스캔한 설비에서 할 수 있는 **예정작업 목록**이 WO-F09 매칭 규칙으로 표시되고, 그중 선택해 시작할 수도 있음), 사원증 스캔(여러 명), [시작]. 오류는 빨간 화면·경고음 |
 | T-PRD-02 | 자재 투입 | 작업자 | 투입 대상 자재 목록(남은 소요량), 자재 LOT 스캔 → 수량 기본값 표시 → [투입]. 경고(선입선출 등)는 노란 화면 + [확인 후 투입] |
 | T-PRD-03 | 실적 입력 | 작업자 | 공정 단위 숫자 키패드로 양품, 불량 유형 버튼 + 수량, [부분 실적]·[완료], [일시정지]·[재개], 누적 표시(공정 단위·기준 단위) |
 | T-PRD-04 | 실적 취소 | 반장 | LOT 스캔 → 공정 실적 목록 → 취소 가능 여부와 막는 이유 표시 → 사유 선택 → [취소] |
@@ -635,9 +636,9 @@ function report(cmd):                                   # PRD-F04
 
 | 이벤트 | 시점 | data 필드 |
 |---|---|---|
-| `WipOperationStarted` | PRD-F02 | `opRecordId`, `lotId`, `lotNo`, `woId`, `woNo`, `woOpId`, `opSeq`, `operationId`, `equipmentId`, `workerIds[]`, `startedAt`, `inQty`, `uom` |
+| `WipOperationStarted` | PRD-F02 | `opRecordId`, `lotId`, `lotNo`, `woId`, `woNo`, `woOpId`, `opSeq`, `operationId`, `areaId`, `workCenterId`, `equipmentId`, `workerIds[]`, `startedAt`, `inQty`, `uom` |
 | `MaterialConsumed` | PRD-F03, F04 백플러시 | `consumptionId`, `opRecordId`, `woId`, `woNo`, `targetLotId`, `materialLotId`, `materialLotNo`, `itemId`, `qty`, `uom`, `method`, `inventoryTxnId` |
-| `WipOperationReported` | PRD-F04 (보고마다) | `opRecordId`, `reportSeq`, `lotId`, `lotNo`, `woId`, `woNo`, `woOpId`, `opSeq`, `operationId`, `equipmentId`, `workerIds[]`, `goodQty`, `defectQty`, `uom`, `opUom`, `opGoodQty`, `defects[]{code, qty, childLotNo}`, `completed`, `nextOpSeq`, `outputLotNo`, `qcRequired`, `startedAt`, `endedAt` |
+| `WipOperationReported` | PRD-F04 (보고마다) | `opRecordId`, `reportSeq`, `lotId`, `lotNo`, `woId`, `woNo`, `woOpId`, `opSeq`, `operationId`, `areaId`, `workCenterId`, `equipmentId`, `workerIds[]`, `goodQty`, `defectQty`, `uom`, `opUom`, `opGoodQty`, `defects[]{code, qty, childLotNo}`, `completed`, `nextOpSeq`, `outputLotNo`, `qcRequired`, `startedAt`, `endedAt` |
 | `ProductionReceived` | PRD-F05 | `opRecordId`, `lotId`, `lotNo`, `itemId`, `qty`, `qty2`, `uom`, `locationId`, `stockStatus`, `woId`, `woNo`, `qcOnProduction`, `inventoryTxnId` |
 | `ProductionReportReversed` | PRD-F06 | `opRecordId`, `lotId`, `lotNo`, `woId`, `woNo`, `opSeq`, `goodQty`, `defectQty`, `wasReceived`, `reversedTxnIds[]`, `reversedConsumptionIds[]`, `reasonCode` |
 
@@ -666,7 +667,7 @@ function report(cmd):                                   # PRD-F04
 | PRD-E006 | `prd.error.qty_exceeded` | 수량 초과(LOT 잔량, 투입 가능 수량, 지시 수량 × 허용률, 소요량 초과 투입) |
 | PRD-E007 | `prd.error.op_skipped` | 공정 건너뜀(경고, 순서 강제 해제 시) |
 | PRD-E008 | `prd.error.wrong_operation` | LOT이 이 공정에 있지 않음 |
-| PRD-E009 | `prd.error.equipment_not_allowed` | 공정 작업장에 속하지 않는 설비 |
+| PRD-E009 | `prd.error.equipment_not_allowed` | 공정 수행 범위(배정 설비·허용 설비·라인·AREA)에 속하지 않는 설비 |
 | PRD-E011 | `prd.error.invalid_defect_code` | 사용할 수 없는 불량 코드 |
 | PRD-E012 | `prd.error.wo_status` | 작업지시 상태가 허용되지 않음(계획·보류·완료·취소) |
 | PRD-E013 | `prd.error.backflush_shortage` | 백플러시할 현장 재고 부족 |
@@ -701,7 +702,9 @@ CREATE TABLE wip_op_record (
     wo_id                uuid NOT NULL,
     wo_op_id             uuid NOT NULL,
     op_seq               int NOT NULL,
-    equipment_id         uuid,
+    area_id              uuid NOT NULL,                       -- 시작 시 확정된 AREA
+    work_center_id       uuid,                                -- 시작 시 확정된 라인 (설비의 소속 라인)
+    equipment_id         uuid,                                -- 시작 시 확정된 설비
     worker_ids           json NOT NULL DEFAULT '[]',          -- worker.id (사원증), §4.3 결정
     shift_id             uuid,
     work_date            date        NOT NULL,                       -- 업무 일자 (근무조 시작일)
@@ -741,6 +744,8 @@ CREATE TABLE wip_op_record (
     CONSTRAINT fk_wip_op_record_lot_id FOREIGN KEY (lot_id) REFERENCES lot(id),
     CONSTRAINT fk_wip_op_record_wo_id FOREIGN KEY (wo_id) REFERENCES work_order(id),
     CONSTRAINT fk_wip_op_record_wo_op_id FOREIGN KEY (wo_op_id) REFERENCES wo_operation(id),
+    CONSTRAINT fk_wip_op_record_area_id FOREIGN KEY (area_id) REFERENCES work_center(id),
+    CONSTRAINT fk_wip_op_record_work_center_id FOREIGN KEY (work_center_id) REFERENCES work_center(id),
     CONSTRAINT fk_wip_op_record_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment(id),
     CONSTRAINT fk_wip_op_record_shift_id FOREIGN KEY (shift_id) REFERENCES shift(id),
     CONSTRAINT fk_wip_op_record_op_uom_id FOREIGN KEY (op_uom_id) REFERENCES uom(id),
@@ -754,6 +759,7 @@ ALTER TABLE wip_op_record
 CREATE INDEX ix_wip_op_record_lot ON wip_op_record (lot_id, op_seq);
 CREATE INDEX ix_wip_op_record_wo ON wip_op_record (tenant_id, wo_id, wo_op_id);
 CREATE INDEX ix_wip_op_record_date ON wip_op_record (tenant_id, site_id, work_date, equipment_id);
+CREATE INDEX ix_wip_op_record_area ON wip_op_record (tenant_id, site_id, work_date, area_id, work_center_id);
 CREATE INDEX ix_wip_op_record_output ON wip_op_record (output_lot_id);
 -- (제외) ix_wip_op_record_workers: MariaDB에는 JSON 배열용 GIN 인덱스가 없다. 배열 안의 값으로 찾는 조회는 JSON_CONTAINS (전체 검사)
 
@@ -898,6 +904,10 @@ CREATE INDEX ix_defect_record_child ON defect_record (child_lot_id);
 | TS-PRD-39 | FIRST_REPORT 간이 모드 | 한 요청으로 LOT 생성·시작·실적, 백플러시만 |
 | TS-PRD-40 | 다른 테넌트 실적 조회 | 저장소 기반 클래스가 `tenant_id` 조건을 붙여 0건 |
 | TS-PRD-41 | E2E: 입고 → 수입검사 → 불출 → 시작 → 투입 → 실적 → 생산입고 → 추적 | 역추적으로 제품 LOT → 자재 LOT·공급사 LOT까지 표시, 정합성 배치 불일치 0건 |
+| TS-PRD-42 | AREA만 지정된 공정에서 그 AREA 소속 라인의 설비 스캔 후 시작 | 시작 성공. `wip_op_record`에 `area_id`·`work_center_id`(설비 라인)·`equipment_id` 확정, `WipOperationStarted`에 `areaId`·`workCenterId` |
+| TS-PRD-43 | 허용 설비 E1·E2 공정에서 E3 스캔 | PRD-E009 |
+| TS-PRD-44 | 라인 L1 지정 공정에서 L2 소속 설비 스캔 | PRD-E009 |
+| TS-PRD-45 | 보고 시 설비를 같은 범위의 다른 설비로 변경 | 검증 통과, `equipment_id` 갱신 (`area_id`·`work_center_id`는 설비 소속에 맞춰 재설정) |
 
 ---
 
@@ -922,3 +932,4 @@ CREATE INDEX ix_defect_record_child ON defect_record (child_lot_id);
 |---|---|---|
 | v1.0 | 2026-12-03 | 통합본 작성. SPEC-LOT-001 v0.1의 공정 LOT 실행(LOT-F08~F13), 처리 의사코드, DDL(wip_op_record, material_consumption, defect_record), 테스트를 PRD 파트(PRD-F01~F07)로 옮김. 오류 코드 LOT-E0xx → PRD-E0xx 재배정, 작업자 기록 `worker_ids` 결정, 일시정지 시각 기록 추가 |
 | v1.1 | 2026-12-03 | DDL(§14)를 MariaDB 10.11 기준으로 변환해 실제 실행 검증 (FK 별도 선언, 조건부·NULL 유일 키는 생성 열, 불변 트리거 분리). PostgreSQL 전용 구문 제거 |
+| v1.2 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07) 반영. 설비 기준 작업 시작 시 공정·AREA·라인·설비 확정, wip_op_record.area_id·work_center_id 추가, prd.require_equipment 기본 true |
