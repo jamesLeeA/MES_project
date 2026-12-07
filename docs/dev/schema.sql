@@ -759,7 +759,7 @@ CREATE TABLE bom_line (
     tenant_id           uuid NOT NULL,
     bom_id              uuid NOT NULL,
     line_no             int NOT NULL,               -- 10, 20, 30 ...
-    child_item_id       uuid NOT NULL,
+    child_item_id       uuid NOT NULL,               -- 하위 품목: 이 BOM의 상위 품목을 만들 때 투입하는 구성품 (설비·생산 라인과 무관)
     qty_per             decimal(18,6) NOT NULL,               -- base_qty 당 소요량 (unit_id 단위)
     unit_id              uuid NOT NULL,               -- ref: unit(id). 라인 소요량 단위
     loss_rate           decimal(7,4) NOT NULL DEFAULT 0,     -- 0.0300 = 3%

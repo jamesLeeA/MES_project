@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | SPEC-MD |
-| 버전 | v1.3.1 |
+| 버전 | v1.3.2 |
 | 작성일 | 2026-12-03 |
 | 상위 문서 | [03 전체 운영명세서](../03_전체명세/03_전체_운영명세서.md) |
 | 관련 흐름 | [FLOW-MD 기준정보 처리흐름](../04_처리흐름/FLOW-MD_기준정보.md) |
@@ -61,6 +61,8 @@
 | 품목-사이트 (`item_site`) | 공장별 품목 운영 정책. 품목을 그 공장에서 쓰려면 반드시 있어야 한다 |
 | 상속 (정책 NULL) | `item_site` 정책 컬럼이 비어 있으면 사이트·테넌트 기본 설정(`md.default_*`)을 따른다 |
 | BOM | 상위 품목 `base_qty`를 만드는 데 필요한 하위 품목과 소요량 |
+| 상위 품목 · 하위 품목 | 상위 품목은 BOM으로 만들려는 제품(`bom_header.item_id`), 하위 품목은 그것을 만들 때 투입하는 구성품(`bom_line.child_item_id`, 원자재·반제품·부자재). 설비나 생산 라인과 무관하다 |
+| BOM 라인 (`bom_line`) | BOM에 들어가는 하위 품목 **한 줄(행)**. 생산 라인(`work_center`)이 아니다. 어느 공정에서 넣는지는 `op_seq`까지만 알고, 그 공정을 수행하는 라인·설비는 라우팅과 작업 시작 때 정해진다 |
 | 리비전 (`rev_no`) | BOM·라우팅·검사기준의 버전 번호. 품목별 1부터 증가. 낙관적 잠금 컬럼 `version`과 다름 |
 | 승인 (APPROVED) | 내용이 확정되어 작업지시·검사에 쓸 수 있는 상태. 승인 후에는 수정할 수 없다 |
 | 폐기 (OBSOLETE) | 더 이상 새 작업지시에 쓰지 않는 버전. 이미 확정된 작업지시는 영향 없음 |
@@ -1197,7 +1199,7 @@ CREATE TABLE bom_line (
     tenant_id           uuid NOT NULL,
     bom_id              uuid NOT NULL,
     line_no             int NOT NULL,               -- 10, 20, 30 ...
-    child_item_id       uuid NOT NULL,
+    child_item_id       uuid NOT NULL,               -- 하위 품목: 이 BOM의 상위 품목을 만들 때 투입하는 구성품 (설비·생산 라인과 무관)
     qty_per             decimal(18,6) NOT NULL,               -- base_qty 당 소요량 (unit_id 단위)
     unit_id              uuid NOT NULL,               -- ref: unit(id). 라인 소요량 단위
     loss_rate           decimal(7,4) NOT NULL DEFAULT 0,     -- 0.0300 = 3%
@@ -1513,3 +1515,4 @@ CREATE TABLE inspection_spec_item (
 | v1.2 | 2026-12-07 | 라우팅 공정 수행 범위를 AREA 필수·라인·설비 선택으로 변경(D-MD-07). routing_operation.area_id 추가·work_center_id NULL 허용, LINE은 AREA 소속 필수(ck_work_center_level), 검증·BR-MD-12·오류 문구 갱신 |
 | v1.3 | 2026-12-07 | 용어 변경: 단위 약어 uom을 unit으로 통일(테이블 unit·item_unit·unit_dimension·lot_unit_measure, 컬럼 *_unit_id·unit_code, UnitService, 파트 코드 UNIT, URL /api/v1/unit) |
 | v1.3.1 | 2026-12-07 | §6.1 BOM 순환 검사 쿼리에 남아 있던 PostgreSQL 문법(::uuid, ARRAY, ||, <> ALL)을 MariaDB 문법(CAST, CONCAT, FIND_IN_SET)으로 정정. MariaDB 10.11에서 순환·비순환 사례로 실행 검증 |
+| v1.3.2 | 2026-12-07 | 용어 설명 보강: 상위 품목·하위 품목·BOM 라인(행)의 뜻을 용어표에 추가하고, bom_line은 생산 라인이 아니라 자재 한 줄이며 설비·라인과 무관함을 명시. 스키마 변경 없음(주석만). |
